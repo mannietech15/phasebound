@@ -1,0 +1,65 @@
+/** Keyboard and mouse state. Aiming uses pointer lock, so the mouse never leaves the game. */
+export class Input {
+  private readonly keys = new Set<string>();
+  private mouseDown = false;
+  private powerPressed = false;
+  private dx = 0;
+  private dy = 0;
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    window.addEventListener("keydown", (e) => {
+      this.keys.add(e.code);
+      if (e.code === "KeyQ" && !e.repeat) this.powerPressed = true;
+    });
+    window.addEventListener("keyup", (e) => this.keys.delete(e.code));
+    window.addEventListener("blur", () => {
+      this.keys.clear();
+      this.mouseDown = false;
+    });
+    canvas.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      if (!this.locked) void canvas.requestPointerLock();
+      else this.mouseDown = true;
+    });
+    window.addEventListener("mouseup", (e) => {
+      if (e.button === 0) this.mouseDown = false;
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!this.locked) return;
+      this.dx += e.movementX;
+      this.dy += e.movementY;
+    });
+  }
+
+  get locked(): boolean {
+    return document.pointerLockElement === this.canvas;
+  }
+
+  isDown(code: string): boolean {
+    return this.keys.has(code);
+  }
+
+  get shooting(): boolean {
+    return this.mouseDown && this.locked;
+  }
+
+  /** True once per Q press. */
+  takePower(): boolean {
+    const pressed = this.powerPressed;
+    this.powerPressed = false;
+    return pressed;
+  }
+
+  /** Mouse movement since the last call. */
+  takeMouseDelta(): { x: number; y: number } {
+    const delta = { x: this.dx, y: this.dy };
+    this.dx = 0;
+    this.dy = 0;
+    return delta;
+  }
+
+  unlock(): void {
+    if (this.locked) document.exitPointerLock();
+    this.mouseDown = false;
+  }
+}

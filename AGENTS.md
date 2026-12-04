@@ -1,0 +1,51 @@
+# AGENTS.md: ember-arena
+
+Entry point for every AI coding tool working in this repo. Read it fully before doing anything.
+
+## 0. Which rules apply here
+
+This is a **browser game**, not a web app. It overrides the parent `Mannie Tech/AGENTS.md`:
+
+- **Do NOT apply:** the backend gate / `docs/STATE.md`, API contracts, controller-service-repository
+  layering, auth/CORS/CSRF checklists, the design brief and `check-design-rules.sh`. There is no
+  backend yet. If online multiplayer is added, a server arrives, and its security rules apply to it.
+- **Still apply:** never claim something works unless you ran it; don't invent packages or APIs;
+  ask before new dependencies or big decisions; never commit secrets; explain non-obvious choices
+  (the owner is a student developer).
+
+## 1. Prime directives
+
+1. **Original content only.** The game is *inspired by* battle royales and anime power fights. It
+   must never copy a specific game or show: no names, characters, abilities, maps, logos, art or
+   music from Free Fire, Naruto or any other title, even renamed. Invent our own.
+2. **No downloaded assets without a licence that allows it.** Today every mesh is built in code.
+   Any model, texture or sound added later needs its source and licence written in `ASSETS.md`.
+3. **Every tuning number lives in `src/config.ts` or `src/characters.ts`.** No magic numbers in
+   the game logic.
+4. **Game rules stay out of rendering and input.** `game.ts`, `zone.ts`, `world.ts` and `bot.ts`
+   never touch the DOM, so `npm run sim` can play whole matches in Node.
+5. **Balance changes are measured.** After changing a fighter, a power or the bots, run
+   `npm run sim -- 300` and report the win rates. A fair fighter wins about 1 in 8 (12.5%).
+
+## 2. Checks to run before every commit
+
+```bash
+npm run typecheck   # strict TypeScript, no `any`
+npm run build       # production build
+npm run sim -- 300  # 300 bot-only matches: all must end, and win rates near 12.5%
+```
+
+Look at visual changes: `npm run build && npx vite preview`, then open
+`/?demo=kael&seed=5&skip=30` (a bot plays, 30 s skipped) or take a headless Chrome screenshot
+with `--use-angle=swiftshader --enable-unsafe-swiftshader`.
+
+## 3. Code style
+
+- TypeScript strict. Explicit types on public functions. No `any`, no unchecked casts.
+- Small modules, one job each. Comment the *why*, not the *what*.
+- Dependencies are pinned exactly (`--save-exact`). Ask before adding one.
+
+## 4. Git
+
+- Never add Claude (or any AI) as co-author or contributor. No `Co-authored-by` trailers.
+- Run the checks above before committing, and let a failing check stop the commit.

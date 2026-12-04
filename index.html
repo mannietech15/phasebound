@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ember Arena</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="hud" hidden>
+      <div class="top">
+        <span id="alive"></span>
+        <span id="zone"></span>
+      </div>
+      <ol id="feed"></ol>
+      <div id="crosshair"></div>
+      <p id="hint">Click to aim</p>
+      <div class="bottom">
+        <div class="vitals">
+          <span id="who"></span>
+          <div class="bar"><div id="health"></div></div>
+        </div>
+        <div class="power">
+          <kbd>Q</kbd>
+          <div>
+            <span id="power-name"></span>
+            <div class="bar thin"><div id="power-ready"></div></div>
+          </div>
+        </div>
+      </div>
+      <div id="zone-warning" hidden>Outside the zone</div>
+    </div>
+
+    <section id="menu" class="overlay">
+      <h1>Ember Arena</h1>
+      <p class="lede">Eight fighters. One shrinking circle. Pick who you are.</p>
+      <div id="roster"></div>
+      <button id="play" type="button">Drop in</button>
+      <p class="controls">
+        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move
+        <span>Mouse</span> aim
+        <span>Left click</span> shoot
+        <kbd>Q</kbd> power
+        <kbd>Esc</kbd> free the mouse
+      </p>
+    </section>
+
+    <section id="end" class="overlay" hidden>
+      <h1 id="end-title"></h1>
+      <p id="end-detail" class="lede"></p>
+      <div class="actions">
+        <button id="again" type="button">Play again</button>
+        <button id="change" type="button" class="quiet">Change fighter</button>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
