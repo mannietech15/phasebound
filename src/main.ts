@@ -80,6 +80,9 @@ function readPlayerControls(current: Game): void {
 
   // Aim at whatever is under the crosshair: the camera ray's first hit, or far away.
   raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  // The camera sits behind the player, so ignore anything nearer than the player along the
+  // ray. Otherwise a crate behind you becomes the aim point and you turn and shoot backwards.
+  raycaster.near = Math.max(0, player.position.clone().sub(raycaster.ray.origin).dot(raycaster.ray.direction));
   const enemies = current.fighters.filter((f) => !f.isPlayer && f.alive).map((f) => f.group);
   const targets = [...current.world.solidMeshes, ...enemies];
   const hit = raycaster.intersectObjects(targets, true)[0];

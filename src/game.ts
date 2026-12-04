@@ -148,7 +148,7 @@ export class Game {
   }
 
   private shoot(fighter: Fighter): void {
-    fighter.fireCooldown = fighter.isPlayer ? C.PLAYER_FIRE_INTERVAL : C.BOT_FIRE_INTERVAL;
+    fighter.fireCooldown = fighter.controlledByBot ? C.BOT_FIRE_INTERVAL : C.PLAYER_FIRE_INTERVAL;
     const start = fighter.muzzle(new THREE.Vector3());
     const direction = fighter.controls.aimPoint.clone().sub(start);
     if (direction.lengthSq() < 0.01) return;

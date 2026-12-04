@@ -23,7 +23,10 @@ export class BotBrain {
   private readonly lastPosition = new THREE.Vector3();
   private stuckFor = 0;
 
-  constructor(private readonly self: Fighter, private readonly rng: Rng) {}
+  constructor(private readonly self: Fighter, private readonly rng: Rng) {
+    // Marked here, so every fighter a brain drives gets the bot fire rate.
+    self.controlledByBot = true;
+  }
 
   think(game: Game, dt: number): void {
     const { self } = this;

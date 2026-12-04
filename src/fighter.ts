@@ -31,6 +31,11 @@ export class Fighter {
   readonly dashDirection = new THREE.Vector2();
   /** Seconds since death, used for the fall animation. */
   deadFor = 0;
+  /**
+   * True when the bot AI drives this fighter. Separate from `isPlayer` because the sim and
+   * demo mode let a bot play your fighter, and it must then follow the bots' rules.
+   */
+  controlledByBot = false;
 
   private hitFlash = 0;
   private readonly bodyMaterial: THREE.MeshStandardMaterial;
