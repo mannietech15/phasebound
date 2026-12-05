@@ -3,6 +3,7 @@ export class Input {
   private readonly keys = new Set<string>();
   private mouseDown = false;
   private powerPressed = false;
+  private jumpPressed = false;
   private dx = 0;
   private dy = 0;
 
@@ -10,6 +11,11 @@ export class Input {
     window.addEventListener("keydown", (e) => {
       this.keys.add(e.code);
       if (e.code === "KeyQ" && !e.repeat) this.powerPressed = true;
+      if (e.code === "Space") {
+        // Otherwise Space also "clicks" the focused menu button and restarts the match.
+        if (this.locked) e.preventDefault();
+        if (!e.repeat) this.jumpPressed = true;
+      }
     });
     window.addEventListener("keyup", (e) => this.keys.delete(e.code));
     window.addEventListener("blur", () => {
@@ -47,6 +53,13 @@ export class Input {
   takePower(): boolean {
     const pressed = this.powerPressed;
     this.powerPressed = false;
+    return pressed;
+  }
+
+  /** True once per Space press. */
+  takeJump(): boolean {
+    const pressed = this.jumpPressed;
+    this.jumpPressed = false;
     return pressed;
   }
 

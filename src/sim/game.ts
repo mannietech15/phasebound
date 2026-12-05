@@ -164,6 +164,24 @@ export class Game {
     this.physics.dispose();
   }
 
+  /**
+   * Starts a jump if one was pressed recently and the fighter is (or just was) on the ground.
+   * Both grace windows make jumping feel fair at the edge of cover and on landing (docs/03).
+   */
+  private updateJump(fighter: Fighter, dt: number): void {
+    if (fighter.controls.jump) {
+      fighter.jumpBuffer = C.JUMP_BUFFER_TIME;
+      fighter.controls.jump = false;
+    }
+    fighter.coyoteTime = fighter.grounded ? C.JUMP_COYOTE_TIME : Math.max(0, fighter.coyoteTime - dt);
+    if (fighter.jumpBuffer > 0 && fighter.coyoteTime > 0) {
+      fighter.verticalSpeed = C.JUMP_SPEED;
+      fighter.jumpBuffer = 0;
+      fighter.coyoteTime = 0; // no second jump in the air
+    }
+    fighter.jumpBuffer = Math.max(0, fighter.jumpBuffer - dt);
+  }
+
   private updateFighter(fighter: Fighter, dt: number): void {
     const { controls } = fighter;
     fighter.fireCooldown = Math.max(0, fighter.fireCooldown - dt);
@@ -186,6 +204,7 @@ export class Game {
       delta.z = move.y * fighter.def.speed * dt;
     }
     this.addSeparation(fighter, delta);
+    this.updateJump(fighter, dt);
     fighter.verticalSpeed -= C.GRAVITY * dt;
     delta.y = fighter.verticalSpeed * dt;
     // The physics sweeps the whole move, so even the dash can't pass through a wall.

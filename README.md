@@ -25,6 +25,7 @@ Open the address it prints (usually http://localhost:5173), pick a fighter and c
 | Mouse | Aim (click the game first to capture the mouse) |
 | Left click | Shoot |
 | Q | Use your power |
+| Space | Jump |
 | Esc | Free the mouse |
 
 ## Fighters

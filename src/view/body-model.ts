@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { CharacterDef } from "../characters";
-import { BODY_REGIONS, BODY_RIG, type Point3, RIFLE_POSE, RUN_CYCLE, SKIN_FALLOFF, SUIT_RECOLOUR } from "../config";
+import { AIR_POSE, BODY_REGIONS, BODY_RIG, type Point3, RIFLE_POSE, RUN_CYCLE, SKIN_FALLOFF, SUIT_RECOLOUR } from "../config";
 
 /**
  * A human body model, loaded once and shared by every fighter that uses it.
@@ -188,6 +188,7 @@ export class Body {
   private readonly armAim: Record<`${"upper" | "fore"}${Side}`, THREE.Quaternion>;
   private runPhase = 0;
   private runAmount = 0;
+  private airAmount = 0;
   private time = 0;
 
   constructor(model: BodyModel, def: CharacterDef) {
@@ -242,34 +243,44 @@ export class Body {
    * Poses the body for this frame. `moved` is how far the fighter travelled since the last
    * frame, in the body's own space (+z forward), and `maxSpeed` its run speed.
    */
-  pose(moved: THREE.Vector3, frameTime: number, maxSpeed: number): void {
+  pose(moved: THREE.Vector3, frameTime: number, maxSpeed: number, airborne: boolean): void {
     this.time += frameTime;
     const distance = Math.hypot(moved.x, moved.z);
     const speed = frameTime > 0 ? distance / frameTime : 0;
-    const target = Math.min(1, speed / maxSpeed);
-    this.runAmount += (target - this.runAmount) * Math.min(1, RUN_CYCLE.blendRate * frameTime);
-    this.runPhase = (this.runPhase + (distance / RUN_CYCLE.strideLength) * Math.PI * 2) % (Math.PI * 2);
+    const blend = (current: number, target: number, rate: number): number =>
+      current + (target - current) * Math.min(1, rate * frameTime);
+    this.runAmount = blend(this.runAmount, airborne ? 0 : Math.min(1, speed / maxSpeed), RUN_CYCLE.blendRate);
+    this.airAmount = blend(this.airAmount, airborne ? 1 : 0, AIR_POSE.blendRate);
+    // The cycle advances with distance covered on the ground, so faster running = faster steps.
+    if (!airborne) this.runPhase = (this.runPhase + (distance / RUN_CYCLE.strideLength) * Math.PI * 2) % (Math.PI * 2);
     const run = this.runAmount;
-    const swing = Math.sin(this.runPhase) * RUN_CYCLE.legSwing * run;
+    const air = this.airAmount;
 
     // Legs swing around the axis across the direction of travel, so strafing steps sideways.
     if (distance > 1e-5) axis.set(moved.z, 0, -moved.x).normalize();
     else axis.set(1, 0, 0);
-    for (const [side, sign] of [["L", 1], ["R", -1]] as const) {
+    for (const [side, offset] of [["L", 0], ["R", Math.PI]] as const) {
+      // Each leg runs the same cycle half a turn apart. sin > 0: thigh ahead of the body.
+      // cos > 0: the leg is swinging forward, off the ground.
+      const phase = this.runPhase + offset;
+      const thighForward = Math.sin(phase) * RUN_CYCLE.legSwing * run + AIR_POSE.thighs * air;
+      const swinging = Math.max(0, Math.cos(phase + RUN_CYCLE.kneeLead));
+      const knee = (swinging * RUN_CYCLE.kneeBend + RUN_CYCLE.stanceBend) * run + AIR_POSE.knees * air;
       const thigh = this.bone(`thigh${side}`);
-      swingQuat.setFromAxisAngle(axis, swing * sign);
+      // A positive turn about `axis` moves the foot backwards, so forward is negative.
+      swingQuat.setFromAxisAngle(axis, -thighForward);
       thigh.quaternion.copy(swingQuat).multiply(this.legStraighten[side]);
-      // The knee bends while that leg swings forward to take the next step.
-      const bend = Math.max(0, Math.cos(this.runPhase) * sign) * RUN_CYCLE.kneeBend * run;
-      this.bone(`shin${side}`).quaternion.setFromAxisAngle(X_AXIS, bend);
+      // Knees only bend one way: the foot goes back and up.
+      const shin = this.bone(`shin${side}`);
+      shin.quaternion.setFromAxisAngle(X_AXIS, knee);
       // Keep the foot level: undo the rotations above it.
-      tmpQuat.copy(thigh.quaternion).multiply(this.bone(`shin${side}`).quaternion).invert();
-      this.bone(`foot${side}`).quaternion.copy(tmpQuat);
+      this.bone(`foot${side}`).quaternion.copy(tmpQuat.copy(thigh.quaternion).multiply(shin.quaternion).invert());
     }
 
+    // Lowest when a foot is planted under the body, highest between steps.
     const hips = this.bone("hips");
-    hips.position.y = BODY_RIG.hips[1] - Math.abs(Math.sin(this.runPhase)) * RUN_CYCLE.hipBob * run;
-    this.bone("spine").rotation.set(0, Math.sin(this.runPhase) * RUN_CYCLE.torsoTwist * run, 0);
+    hips.position.y = BODY_RIG.hips[1] - Math.abs(Math.cos(this.runPhase)) * RUN_CYCLE.hipBob * run;
+    this.bone("spine").rotation.set(RUN_CYCLE.lean * run, Math.sin(this.runPhase) * RUN_CYCLE.torsoTwist * run, 0);
     const breathing = Math.sin(this.time * RUN_CYCLE.breathRate * Math.PI * 2) * RUN_CYCLE.breath * (1 - run);
     const chest = this.bone("chest");
     chest.rotation.set(-breathing, -this.bone("spine").rotation.y, 0);

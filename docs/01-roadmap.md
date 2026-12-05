@@ -77,6 +77,9 @@ movement that is already right.
 - Over-the-shoulder camera on a spring arm that never goes through walls, shoulder swap,
   aim-down-sights, smooth FOV changes.
 - Recoil and spread.
+
+**Done so far:** jump (1.1 m, no double jump, 0.1 s coyote time and input buffering, tested).
+The fence became a 2.2 m palisade so a jump can't clear it. Bots don't jump yet.
 - Bots use the new moves.
 - A test course map (`?map=course`): stairs, a slope, low walls, a window to vault, a
   corridor, a door, a 60 m tower with an elevator and a zipline.
@@ -127,6 +130,14 @@ movement that is already right.
 ---
 
 ## P3 · Island greybox
+
+**A first landscape is already in (December 2026), around today's arena:** a sky with
+image-based light, terrain with hills, snow-capped mountains to the north, east and west and a
+coast to the south, a painted arena floor with paths and worn ground around cover, textured
+crates and stone walls, a log palisade, watchtowers, farmhouses on the hills, instanced trees,
+rocks and wind-blown grass. All of it is view-only (the rules still play on the flat arena),
+painted in code with no downloaded files. Medium preset, measured: about 200 draw calls and
+1.4M triangles including the shadow pass. The island below replaces it.
 
 **Deliverables** ([08-the-island.md](08-the-island.md))
 - The whole island of Solenne as greybox: terrain, coast, roads, the river, every district,

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { BotBrain } from "./bots/bot";
 import { CHARACTERS, characterById, type CharacterDef } from "./characters";
-import { CAMERA, DEMO_MAX_SKIP, DEMO_MAX_SPEED, MAX_FRAME_TIME, QUALITY, SIM_STEP } from "./config";
+import { CAMERA, DEMO_MAX_SKIP, DEMO_MAX_SPEED, MAX_FRAME_TIME, QUALITY, SIM_STEP, SKY } from "./config";
 import { Input } from "./input/input";
 import type { Fighter } from "./sim/fighter";
 import { Game } from "./sim/game";
@@ -36,6 +36,9 @@ const canvas = element("game", HTMLCanvasElement);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias });
 renderer.shadowMap.enabled = quality.shadowMapSize > 0;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Film-like tone mapping keeps the bright sky and sunlit ground from washing out to white.
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = SKY.exposure;
 const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far);
 const input = new Input(canvas);
 const hud = new Hud();
@@ -75,7 +78,7 @@ function startMatch(): void {
   const skip = demoId ? Math.min(Number(params.get("skip")) || 0, DEMO_MAX_SKIP) : 0;
   for (let t = 0; t < skip && !current.isOver; t += SIM_STEP) stepOnce(current);
   // Created after the skip, so the skipped seconds don't leave a pile of sparks and flashes.
-  view = new GameView(current, quality, bodies);
+  view = new GameView(current, quality, bodies, renderer);
   if (!demoId) void canvas.requestPointerLock();
 }
 
@@ -102,6 +105,8 @@ function readPlayerControls(current: Game, currentView: GameView): void {
   player.controls.shoot = input.shooting;
   // Kept until a simulation step uses it: at high refresh rates some frames run no step.
   player.controls.power = player.controls.power || input.takePower();
+  // The rules clear this themselves when a step reads it, so a press is never lost.
+  if (input.takeJump()) player.controls.jump = true;
 
   // Aim at whatever is under the crosshair: the camera ray's first hit, or far away.
   raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);

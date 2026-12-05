@@ -15,7 +15,8 @@ export const COVER_SPREAD = 55;
 export const COVER_CLEAR_CENTRE = 6;
 /** Share of cover that is crates; the rest are long, low stone walls. */
 export const CRATE_SHARE = 0.65;
-export const FENCE_HEIGHT = 1;
+/** Tall enough that a jump (JUMP_HEIGHT) can't clear it and leave the arena. */
+export const FENCE_HEIGHT = 2.2;
 /** How far apart fighters start, and how far from that spot a spawn may wander. */
 export const SPAWN_RING = 48;
 export const SPAWN_SCATTER = 6;
@@ -25,6 +26,13 @@ export const FIGHTER_RADIUS = 0.6;
 export const FIGHTER_HEIGHT = 1.9;
 /** Gravity on fighters, stronger than Earth's so falls don't float (docs/03). */
 export const GRAVITY = 22;
+/** Jump apex in metres (docs/03). The take-off speed follows from it and GRAVITY. */
+export const JUMP_HEIGHT = 1.1;
+export const JUMP_SPEED = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
+/** A jump still works this long after walking off an edge ("coyote time"), in seconds. */
+export const JUMP_COYOTE_TIME = 0.1;
+/** A jump pressed this long before landing still happens on landing, in seconds. */
+export const JUMP_BUFFER_TIME = 0.1;
 /** Gap the physics keeps between a fighter and walls, so it never sticks inside them. */
 export const CONTROLLER_SKIN = 0.02;
 /**
@@ -147,7 +155,7 @@ export const BOT = {
 export const CAMERA = {
   fov: 70,
   near: 0.1,
-  far: 400,
+  far: 1800,
   /** Over the right shoulder: pivot height and offset, and distance behind. */
   pivotHeight: 1.7,
   shoulderOffset: 0.9,
@@ -169,9 +177,84 @@ export const DEMO_MAX_SKIP = 240;
 
 // ── Graphics quality presets (browser only, docs/02-art-direction.md) ───────────────────────
 export const QUALITY = {
-  low: { label: "Low", maxPixelRatio: 1, renderScale: 0.75, antialias: false, shadowMapSize: 0, trees: 40 },
-  medium: { label: "Medium", maxPixelRatio: 1.5, renderScale: 1, antialias: true, shadowMapSize: 1024, trees: 90 },
-  high: { label: "High", maxPixelRatio: 2, renderScale: 1, antialias: true, shadowMapSize: 2048, trees: 140 },
+  low: {
+    label: "Low", maxPixelRatio: 1, renderScale: 0.75, antialias: false, shadowMapSize: 0,
+    trees: 250, grass: 0, rocks: 80, terrainSegments: 128, groundTexture: 1024,
+  },
+  medium: {
+    label: "Medium", maxPixelRatio: 1.5, renderScale: 1, antialias: true, shadowMapSize: 2048,
+    trees: 700, grass: 14000, rocks: 160, terrainSegments: 200, groundTexture: 2048,
+  },
+  high: {
+    label: "High", maxPixelRatio: 2, renderScale: 1, antialias: true, shadowMapSize: 4096,
+    trees: 1500, grass: 40000, rocks: 260, terrainSegments: 280, groundTexture: 2048,
+  },
+} as const;
+
+// ---------------------------------------------------------------------------------------------
+// The landscape around the arena (view only: the rules never see any of it).
+// ---------------------------------------------------------------------------------------------
+
+export const LANDSCAPE = {
+  /** Width of the whole terrain square (metres). */
+  size: 1600,
+  /** Flat apron around the arena before the land starts to rise. */
+  flatMargin: 8,
+  /** Distance over which the land rises from flat to full hills. */
+  riseDistance: 70,
+  /** Rolling hills: height and feature size (metres). */
+  hillHeight: 26,
+  hillScale: 110,
+  /** Mountains behind the hills (north, east and west). */
+  mountainStart: 240,
+  mountainFull: 480,
+  mountainHeight: 170,
+  mountainScale: 160,
+  /** The sea to the south: where the coast begins and how deep the seabed drops. */
+  coastStart: 170,
+  coastEnd: 330,
+  seaDepth: 30,
+  waterLevel: -1.4,
+  /** Snow above this height, bare rock on slopes steeper than this (0 flat, 1 vertical). */
+  snowLine: 120,
+  rockSlope: 0.55,
+  /** Trees only grow below this height and on gentle enough slopes. */
+  treeLine: 85,
+  treeMaxSlope: 0.45,
+  /** How far out trees and rocks are scattered. */
+  sceneryRadius: 520,
+  /** Grass blades only inside the fence, never within this distance of cover. */
+  grassCoverGap: 0.6,
+  grassHeight: 0.28,
+  /** Wind on grass: sway (metres at the tip) and speed. */
+  windSway: 0.08,
+  windSpeed: 1.6,
+  /** Logs in the boundary palisade: spacing and radius (metres). */
+  palisadeSpacing: 0.42,
+  palisadeRadius: 0.2,
+  /** Backdrop houses on the hills. */
+  houses: 12,
+  houseDistance: [95, 260],
+} as const;
+
+/** The sun and sky (docs/02-art-direction.md: sunlit, slightly warm). Angles in degrees. */
+export const SKY = {
+  sunElevation: 38,
+  sunAzimuth: 205,
+  turbidity: 5,
+  rayleigh: 1.4,
+  mieCoefficient: 0.004,
+  mieDirectionalG: 0.82,
+  exposure: 0.8,
+  sunIntensity: 2.6,
+  sunColour: 0xfff0dc,
+  /** Fill light from the sky and ground, on top of the image-based light. */
+  hemisphereIntensity: 0.45,
+  /** The sky shader renders far brighter than 1, so its reflected light is scaled well down. */
+  environmentIntensity: 0.22,
+  /** Distance haze, matched to the horizon colour. */
+  fogColour: 0xc4d0d8,
+  fogDensity: 0.0021,
 } as const;
 
 // ---------------------------------------------------------------------------------------------
@@ -230,13 +313,23 @@ export const RIFLE_POSE = {
 
 /** The run cycle, played from how far the fighter actually moved. */
 export const RUN_CYCLE = {
-  /** Metres covered by one full cycle (two steps). */
-  strideLength: 2.2,
-  /** Leg swing forward and back at full speed (radians). */
-  legSwing: 0.65,
-  kneeBend: 1.1,
+  /**
+   * Metres covered by one full cycle (two steps). Matched to `legSwing` so a planted foot moves
+   * back about as fast as the ground passes under it (otherwise the feet slide).
+   */
+  strideLength: 3.2,
+  /** Thigh swing forward and back at full speed (radians). */
+  legSwing: 0.9,
+  /** Knee bend at its deepest, while the leg swings forward (radians). */
+  kneeBend: 1.6,
+  /** The slight bend of the leg on the ground, which absorbs each landing (radians). */
+  stanceBend: 0.2,
+  /** Shifts the deepest knee bend early in the forward swing, as in a real stride (radians). */
+  kneeLead: 0.5,
+  /** Forward lean of the upper body at full speed (radians). */
+  lean: 0.12,
   /** How far the hips dip at each step (metres). */
-  hipBob: 0.05,
+  hipBob: 0.06,
   /** Shoulders twist against the legs (radians). */
   torsoTwist: 0.12,
   /** How fast the cycle fades in and out when starting and stopping (per second). */
@@ -247,6 +340,9 @@ export const RUN_CYCLE = {
   breath: 0.025,
   breathRate: 0.35,
 } as const;
+
+/** The pose in the air: thighs forward and knees tucked (radians), blended in this fast. */
+export const AIR_POSE = { thighs: 0.55, knees: 1.2, blendRate: 10 } as const;
 
 /**
  * The suit colour of fighters who don't have their own model yet. Pixels whose hue is near

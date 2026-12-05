@@ -11,10 +11,12 @@ export interface Controls {
   aimPoint: Vector3;
   shoot: boolean;
   power: boolean;
+  /** A jump was pressed. The rules clear it once they've taken it in. */
+  jump: boolean;
 }
 
 export function emptyControls(): Controls {
-  return { move: new Vector2(), aimPoint: new Vector3(), shoot: false, power: false };
+  return { move: new Vector2(), aimPoint: new Vector3(), shoot: false, power: false, jump: false };
 }
 
 /**
@@ -39,6 +41,10 @@ export class Fighter {
   /** Vertical speed in m/s, positive is up. Gravity pulls it down while airborne. */
   verticalSpeed = 0;
   grounded = true;
+  /** Seconds left in which a recent jump press still counts (input buffering). */
+  jumpBuffer = 0;
+  /** Seconds left in which the fighter may still jump after leaving the ground. */
+  coyoteTime = 0;
   /**
    * True when the bot AI drives this fighter. Separate from `isPlayer` because the sim and
    * demo mode let a bot play your fighter, and it must then follow the bots' rules.

@@ -139,6 +139,57 @@ describe("movement", () => {
   });
 });
 
+describe("jumping", () => {
+  /** Steps until the fighter lands again (or 3 s pass), returning the highest point reached. */
+  function jumpApex(game: Game, fighter: Fighter): number {
+    let apex = fighter.position.y;
+    for (let i = 0; i < 180; i++) {
+      game.step(C.SIM_STEP);
+      apex = Math.max(apex, fighter.position.y);
+      if (i > 5 && fighter.grounded) break;
+    }
+    return apex;
+  }
+
+  it("a jump rises about JUMP_HEIGHT and lands back on the ground", () => {
+    const { game, player } = duel("vex");
+    game.step(C.SIM_STEP); // settle on the ground
+    player.controls.jump = true;
+    const apex = jumpApex(game, player);
+    expect(apex).toBeGreaterThan(C.JUMP_HEIGHT - 0.1);
+    expect(apex).toBeLessThan(C.JUMP_HEIGHT + 0.1);
+    expect(player.grounded).toBe(true);
+    expect(player.position.y).toBeCloseTo(0, 1);
+    game.dispose();
+  });
+
+  it("there is no second jump in the air", () => {
+    const { game, player } = duel("vex");
+    game.step(C.SIM_STEP);
+    player.controls.jump = true;
+    for (let i = 0; i < 15; i++) game.step(C.SIM_STEP); // well past the coyote time
+    player.controls.jump = true;
+    expect(jumpApex(game, player)).toBeLessThan(C.JUMP_HEIGHT + 0.1);
+    game.dispose();
+  });
+
+  it("a jump pressed just before landing still happens", () => {
+    const { game, player } = duel("vex");
+    game.step(C.SIM_STEP);
+    player.controls.jump = true;
+    // Step until just before touching down, then press again.
+    let steps = 0;
+    while (!(player.verticalSpeed < 0 && player.position.y < 0.15) && steps++ < 120) game.step(C.SIM_STEP);
+    player.controls.jump = true;
+    expect(jumpApex(game, player)).toBeGreaterThan(C.JUMP_HEIGHT - 0.15);
+    game.dispose();
+  });
+
+  it("the fence is too high to jump over", () => {
+    expect(C.FENCE_HEIGHT).toBeGreaterThan(C.JUMP_HEIGHT + 0.5);
+  });
+});
+
 describe("damage rules", () => {
   it("nobody can be hurt once the match is over", () => {
     const { game, player, target } = duel("vex");

@@ -22,8 +22,9 @@ export class GameView {
   private readonly bulletGeometry = new THREE.SphereGeometry(0.09, 6, 4);
   private readonly bulletMaterials = new Map<number, THREE.MeshBasicMaterial>();
 
-  constructor(private readonly game: Game, quality: QualityPreset, bodies: ReadonlyMap<string, BodyModel>) {
-    this.arena = new ArenaView(this.scene, game.arena, game.seed, quality);
+  constructor(private readonly game: Game, quality: QualityPreset, bodies: ReadonlyMap<string, BodyModel>,
+    renderer: THREE.WebGLRenderer) {
+    this.arena = new ArenaView(this.scene, game.arena, game.seed, quality, renderer);
     this.zone = new ZoneView(this.scene, game.zone);
     this.fighters = game.fighters.map((fighter) => {
       const view = new FighterView(fighter, bodies.get(fighter.def.model) ?? null);
@@ -48,6 +49,7 @@ export class GameView {
     for (const view of this.fighters) view.sync(alpha, frameTime, camera);
     this.zone.sync();
     this.arena.syncWards(this.game.wards);
+    this.arena.animate(frameTime);
     this.syncBullets(alpha);
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const effect = this.effects[i]!;

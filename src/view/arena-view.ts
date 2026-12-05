@@ -1,42 +1,65 @@
 import * as THREE from "three";
+import { Sky } from "three/examples/jsm/objects/Sky.js";
 import * as C from "../config";
+import { CAMERA, LANDSCAPE, SKY } from "../config";
 import { CRATE_VARIANTS, type ArenaLayout, type BoxSpec } from "../sim/arena";
 import type { Ward } from "../sim/game";
-import { between, createRng, pick } from "../sim/rng";
+import { createRng, type Rng } from "../sim/rng";
 import type { QualityPreset } from "./quality";
+import { Scenery } from "./scenery";
+import { Terrain } from "./terrain";
+import { arenaGroundTexture, crateTexture, scaleBoxUvs, stoneTexture, terrainDetailTexture } from "./textures";
 
-const PALETTE = {
-  sky: 0xd9c9a8,
-  ground: 0xc9b48a,
-  crate: [0x7a5a3a, 0x6b4f33, 0x8c6844],
-  stone: 0x8d8a82,
-  ward: 0x9c8466,
-  fence: 0x5b4a3a,
-  trunk: 0x5a4030,
-  leaves: [0x4f6b3a, 0x5d7a42, 0x46603a],
-};
+/** Nyra's walls rise out of the ground, so they take the colour of earth and stone. */
+const WARD_COLOUR = 0x9c8466;
+/** Crate wood tints, one per crate variant. */
+const CRATE_TINTS = ["#8a6640", "#7a5a38", "#96744a"];
+/** How many metres of wall one copy of the stone texture covers. */
+const STONE_TEXTURE_METRES = 2;
 
 /** Scenery uses its own random sequence, so adding trees never changes the match itself. */
 const SCENERY_SALT = 0x7ee5;
 
-/** Draws the arena: sky, light, ground, cover, the fence, trees, and Nyra's walls. */
+/**
+ * Draws the arena and the land around it: sky and sun, terrain, sea, the painted floor,
+ * cover, the palisade, trees, grass, buildings, and Nyra's walls.
+ */
 export class ArenaView {
   /** What the player's aim ray can hit: the ground and every solid box. */
   readonly solidMeshes: THREE.Object3D[] = [];
   private readonly wardMeshes = new Map<number, THREE.Mesh>();
-  private readonly materials: Record<"stone" | "ward" | "fence", THREE.Material> & { crates: THREE.Material[] };
+  private readonly materials: { crates: THREE.Material[]; stone: THREE.Material; ward: THREE.Material; hidden: THREE.Material };
+  private readonly scenery: Scenery;
 
-  constructor(private readonly scene: THREE.Scene, layout: ArenaLayout, seed: number, quality: QualityPreset) {
+  constructor(private readonly scene: THREE.Scene, layout: ArenaLayout, seed: number, quality: QualityPreset,
+    renderer: THREE.WebGLRenderer) {
+    const rng = createRng(seed ^ SCENERY_SALT);
     this.materials = {
-      crates: PALETTE.crate.slice(0, CRATE_VARIANTS).map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })),
-      stone: new THREE.MeshStandardMaterial({ color: PALETTE.stone, roughness: 1 }),
-      ward: new THREE.MeshStandardMaterial({ color: PALETTE.ward, roughness: 1, flatShading: true }),
-      fence: new THREE.MeshStandardMaterial({ color: PALETTE.fence }),
+      crates: CRATE_TINTS.slice(0, CRATE_VARIANTS).map((tint) =>
+        new THREE.MeshStandardMaterial({ map: crateTexture(rng, tint), roughness: 0.85 })),
+      stone: new THREE.MeshStandardMaterial({ map: stoneTexture(rng), roughness: 0.95 }),
+      ward: new THREE.MeshStandardMaterial({ color: WARD_COLOUR, roughness: 1, flatShading: true }),
+      // The fence's boxes still stop aim rays, but the palisade logs are what you see.
+      hidden: new THREE.MeshBasicMaterial({ visible: false }),
     };
-    this.addLightsAndSky(layout.halfSize, quality);
-    this.addGround(layout.halfSize);
+    addSky(scene, renderer, layout.halfSize, quality);
+    const terrain = new Terrain(seed, layout.halfSize);
+    scene.add(terrain.mesh(quality.terrainSegments, terrainDetailTexture(rng)));
+    this.addSea();
+    this.addGround(layout, rng, quality.groundTexture);
     for (const box of layout.boxes) this.solidMeshes.push(this.addBoxMesh(box));
-    this.addTrees(layout.halfSize, seed, quality.trees);
+    this.scenery = new Scenery(terrain, layout.halfSize, rng);
+    this.scenery.addPalisade(layout.boxes.filter((b) => b.kind === "fence"));
+    this.scenery.addTrees(quality.trees);
+    this.scenery.addRocks(quality.rocks);
+    this.scenery.addGrass(quality.grass, layout.boxes);
+    this.scenery.addBuildings();
+    scene.add(this.scenery.group);
+  }
+
+  /** Moves what moves on its own: the wind in the grass. */
+  animate(frameTime: number): void {
+    this.scenery.animate(frameTime);
   }
 
   /** Matches the wall meshes to the rules' walls, rising and sinking with their life. */
@@ -64,60 +87,87 @@ export class ArenaView {
   }
 
   private addBoxMesh(box: BoxSpec): THREE.Mesh {
-    const material = box.kind === "crate" ? this.materials.crates[box.variant] ?? this.materials.stone : this.materials[box.kind];
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(box.halfWidth * 2, box.height, box.halfDepth * 2), material);
+    const material = box.kind === "crate" ? this.materials.crates[box.variant] ?? this.materials.stone
+      : box.kind === "fence" ? this.materials.hidden : this.materials[box.kind];
+    const geometry = new THREE.BoxGeometry(box.halfWidth * 2, box.height, box.halfDepth * 2);
+    // Crates show one whole crate face per side; stone repeats by real size instead of stretching.
+    if (box.kind === "stone") scaleBoxUvs(geometry, box.halfWidth * 2, box.height, box.halfDepth * 2, STONE_TEXTURE_METRES);
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(box.x, box.height / 2, box.z);
     mesh.rotation.y = box.angle;
     mesh.castShadow = box.kind !== "fence";
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = box.kind !== "fence";
     this.scene.add(mesh);
     return mesh;
   }
 
-  private addLightsAndSky(halfSize: number, quality: QualityPreset): void {
-    this.scene.background = new THREE.Color(PALETTE.sky);
-    this.scene.fog = new THREE.Fog(PALETTE.sky, 45, 140);
-    this.scene.add(new THREE.HemisphereLight(0xfff1dc, 0x6b5a40, 1.4));
-    const sun = new THREE.DirectionalLight(0xffe2b8, 2.2);
-    sun.position.set(40, 70, 25);
-    if (quality.shadowMapSize > 0) {
-      sun.castShadow = true;
-      sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
-      const area = halfSize + 5;
-      Object.assign(sun.shadow.camera, { left: -area, right: area, top: area, bottom: -area, far: 200 });
-    }
-    this.scene.add(sun);
+  /** The sea to the south. Shallow water near the beach shows the sand through it. */
+  private addSea(): void {
+    const water = new THREE.Mesh(
+      new THREE.PlaneGeometry(LANDSCAPE.size * 1.5, LANDSCAPE.size * 1.5),
+      new THREE.MeshStandardMaterial({ color: 0x2f6f80, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.88 }),
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = LANDSCAPE.waterLevel;
+    this.scene.add(water);
   }
 
-  private addGround(halfSize: number): void {
+  /** The arena floor: one painted texture with paths and worn earth around the cover. */
+  private addGround(layout: ArenaLayout, rng: Rng, textureSize: number): void {
+    const size = layout.halfSize * 2;
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(halfSize * 6, halfSize * 6),
-      new THREE.MeshStandardMaterial({ color: PALETTE.ground, roughness: 1 }),
+      new THREE.PlaneGeometry(size, size),
+      new THREE.MeshStandardMaterial({ map: arenaGroundTexture(rng, textureSize, layout.halfSize, layout.boxes), roughness: 1 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.scene.add(ground);
     this.solidMeshes.push(ground);
   }
+}
 
-  /** Trees outside the fence: scenery only, so the rules never see them. */
-  private addTrees(halfSize: number, seed: number, count: number): void {
-    const rng = createRng(seed ^ SCENERY_SALT);
-    const trunk = new THREE.MeshStandardMaterial({ color: PALETTE.trunk });
-    const leaves = PALETTE.leaves.map((color) => new THREE.MeshStandardMaterial({ color, flatShading: true }));
-    for (let i = 0; i < count; i++) {
-      const angle = rng() * Math.PI * 2;
-      const dist = between(rng, halfSize + 4, halfSize + 40);
-      const tree = new THREE.Group();
-      const height = between(rng, 4, 8);
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, height * 0.4), trunk);
-      stem.position.y = height * 0.2;
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(height * 0.3, height * 0.75, 7), pick(rng, leaves));
-      crown.position.y = height * 0.65;
-      crown.castShadow = true;
-      tree.add(stem, crown);
-      tree.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
-      this.scene.add(tree);
-    }
+/**
+ * Sky, sun and image-based light. The sky shader is also rendered once into an environment
+ * map, so every surface picks up the sky's colour in its reflections and shading.
+ */
+function addSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, halfSize: number, quality: QualityPreset): void {
+  const sky = new Sky();
+  sky.scale.setScalar(CAMERA.far * 0.5);
+  const sunDirection = new THREE.Vector3().setFromSphericalCoords(
+    1, THREE.MathUtils.degToRad(90 - SKY.sunElevation), THREE.MathUtils.degToRad(SKY.sunAzimuth));
+  const uniforms = sky.material.uniforms;
+  uniforms.turbidity!.value = SKY.turbidity;
+  uniforms.rayleigh!.value = SKY.rayleigh;
+  uniforms.mieCoefficient!.value = SKY.mieCoefficient;
+  uniforms.mieDirectionalG!.value = SKY.mieDirectionalG;
+  uniforms.sunPosition!.value.copy(sunDirection);
+  scene.add(sky);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const skyScene = new THREE.Scene();
+  const skyCopy = new Sky();
+  skyCopy.material.uniforms = THREE.UniformsUtils.clone(uniforms);
+  skyCopy.scale.setScalar(100);
+  skyScene.add(skyCopy);
+  const environment = pmrem.fromScene(skyScene, 0, 0.1, 200);
+  scene.environment = environment.texture;
+  scene.environmentIntensity = SKY.environmentIntensity;
+  pmrem.dispose();
+  skyCopy.material.dispose();
+  skyCopy.geometry.dispose();
+
+  scene.fog = new THREE.FogExp2(SKY.fogColour, SKY.fogDensity);
+  scene.add(new THREE.HemisphereLight(0xdfe8f0, 0x5a5236, SKY.hemisphereIntensity));
+  const sun = new THREE.DirectionalLight(SKY.sunColour, SKY.sunIntensity);
+  sun.position.copy(sunDirection).multiplyScalar(120);
+  if (quality.shadowMapSize > 0) {
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
+    // Covers the arena and its fringe of trees, towers and palisade.
+    const area = halfSize + 14;
+    Object.assign(sun.shadow.camera, { left: -area, right: area, top: area, bottom: -area, near: 1, far: 300 });
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.03;
   }
+  scene.add(sun);
 }

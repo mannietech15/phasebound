@@ -113,7 +113,7 @@ export class FighterView {
       moved.applyAxisAngle(new THREE.Vector3(0, 1, 0), -this.group.rotation.y);
       // A dash covers metres in a few frames: don't let the legs spin wildly through it.
       const dashing = f.isDashing;
-      this.body.pose(f.alive && !dashing ? moved : moved.set(0, 0, 0), frameTime, f.def.speed);
+      this.body.pose(f.alive && !dashing ? moved : moved.set(0, 0, 0), frameTime, f.def.speed, !f.grounded);
       this.body.rightHand(hand, this.group);
       this.gun.position.copy(hand).add(gunOffset);
     }
