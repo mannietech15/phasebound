@@ -1,10 +1,10 @@
-# Ember Arena
+# PhaseBound
 
-A browser battle royale where every fighter has one elemental power. Drop into the arena with seven
-bots, stay inside the shrinking zone, and be the last one standing.
+A browser battle royale where every fighter has one elemental power. Pick a fighter and one of six
+islands, drop in with nineteen bots, stay inside the shrinking zone, and be the last one standing.
 
-Built with [three.js](https://threejs.org/) and TypeScript. Every model is made in code, so there
-are no assets to download.
+Built with [three.js](https://threejs.org/) and TypeScript. The islands, buildings and props are
+all made in code; the only image files are the PhaseBound logo (see [`ASSETS.md`](ASSETS.md)).
 
 ## Play
 
@@ -13,20 +13,38 @@ npm install
 npm run dev
 ```
 
+Before the first `npm run dev`, run `npm run build-navmesh` once: it builds the bots'
+navigation meshes (about a minute; `npm run build` does it for you).
+
 Other commands: `npm test` (unit tests), `npm run sim -- 300` (300 bot matches),
 `npm run build` (production build), `npm run build-character -- kael` (prepares
 `assets-src/characters/kael.glb` for the game; needs `ffmpeg`).
 
-Open the address it prints (usually http://localhost:5173), pick a fighter and click **Drop in**.
+Open the address it prints (usually http://localhost:5173). After the intro you're in the lobby:
+turn the fighters with the arrows (or click one, or press ← →), pick an island and press **Deploy**.
 
 | Key | Action |
 | --- | --- |
 | W A S D | Move |
 | Mouse | Aim (click the game first to capture the mouse) |
-| Left click | Shoot |
+| Left click or F | Shoot |
 | Q | Use your power |
 | Space | Jump |
 | Esc | Free the mouse |
+
+A laptop touchpad may ignore clicks while a key is held ("disable touchpad while typing"),
+so you can't shoot while running. Turn that setting off, or shoot with **F**.
+
+## Islands
+
+| Island | What it is |
+| --- | --- |
+| Neon Verge | A skyscraper city at dusk: glass towers, avenues, a harbour |
+| Greenhollow | Meadows, pine woods, farm villages and a ruined fort |
+| Saltglass | Desert mesas and a sandstone town, blowing dust |
+| Frostmere | A frozen lake, polar stations and cabins, falling snow |
+| Cinder Isle | A volcano in a sea of lava, falling ash |
+| Tidebreak Atoll | A ring of beach and palms round a shallow lagoon |
 
 ## Fighters
 
@@ -40,13 +58,14 @@ Open the address it prints (usually http://localhost:5173), pick a fighter and c
 ## Watch the bots play
 
 - `/?demo=vex` starts a match with a bot playing your fighter.
-- `&seed=5` makes it the same map and match every time.
+- `&map=verge` picks the island (`verge`, `greenhollow`, `saltglass`, `frostmere`, `cinder`, `tidebreak`).
+- `&seed=5` makes it the same match every time.
 - `&skip=30` jumps 30 seconds in.
 
 ## Balance
 
 `npm run sim -- 300` plays 300 matches with no graphics, every fighter controlled by the bot AI,
-and prints each fighter's win rate. With 8 fighters, a fair one wins about 12.5% of matches.
+and prints each fighter's win rate. With 20 fighters, a fair one wins about 5% of matches.
 
 ## How the code is laid out
 
@@ -54,17 +73,20 @@ and prints each fighter's win rate. With 8 fighters, a fair one wins about 12.5%
 | --- | --- |
 | `src/config.ts` | Every tuning number: damage, speeds, zone timings, bots, camera, quality presets |
 | `src/characters.ts` | The fighters and their powers |
-| `src/sim/` | **The rules**, no rendering: `game.ts` (match, shooting, powers, damage), `physics.ts` (collision, via Rapier), `arena.ts` (map layout), `zone.ts`, `fighter.ts`, `hitboxes.ts`, `rng.ts` |
+| `src/maps.ts` | The six islands: shape, towns, building styles, colours, sky and weather |
+| `src/sim/` | **The rules**, no rendering: `game.ts` (match, shooting, powers, damage), `physics.ts` (collision, via Rapier), `island.ts` and `buildings.ts` (island layouts), `zone.ts`, `fighter.ts`, `hitboxes.ts`, `rng.ts` |
+| `src/nav/` | Bot path finding on Recast navigation meshes |
 | `src/bots/` | The bot AI |
-| `src/view/` | Everything drawn with three.js: arena, fighters, zone, effects, quality presets, debug overlay |
-| `src/ui/`, `src/input/`, `src/main.ts` | HUD and menus, keyboard and mouse, and the game loop that ties it together |
+| `src/view/` | Everything drawn with three.js: islands, buildings, scenery, weather, fighters, zone, effects, the lobby stage |
+| `src/ui/`, `src/input/`, `src/main.ts` | Lobby and HUD, keyboard and mouse, and the game loop that ties it together |
+| `scripts/build-navmesh.ts` | Builds each island's navigation mesh into `public/assets/navmesh/` |
 | `scripts/simulate.ts` | Headless matches for testing and balancing, one worker per CPU core |
 | `tests/` | Unit tests on the rules |
 
 The rules run at a fixed 60 steps per second and the view draws smoothly in between, so the
 game plays the same on a 30 Hz laptop and a 144 Hz monitor. Add `?debug=1` to the address to
 see fps, draw calls and triangles, and `?quality=low|medium|high` to pick the graphics preset
-(also in the menu).
+(also in the lobby).
 
 ## What's next
 

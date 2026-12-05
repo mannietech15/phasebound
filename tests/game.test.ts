@@ -1,14 +1,27 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { characterById, type CharacterDef } from "../src/characters";
 import * as C from "../src/config";
+import { MAPS, type MapDef } from "../src/maps";
+import { initNavigation } from "../src/nav/navigator";
+import { uprightBox } from "../src/sim/boxes";
 import type { Fighter } from "../src/sim/fighter";
 import { Game } from "../src/sim/game";
+import { edgeRadius, islandFor, isPlayable } from "../src/sim/island";
 import { initPhysics, RapierPhysics } from "../src/sim/physics";
 import { playMatch } from "../scripts/play-match";
 
 beforeAll(async () => {
   await initPhysics();
+  await initNavigation();
 });
+
+/** A flat, empty island for testing the rules: no hills, towns or cover near the middle. */
+const FLAT: MapDef = {
+  ...MAPS[1]!,
+  island: { radius: 200, coastWander: 0, beachHeight: 0, hillHeight: 0, hillScale: 100, terrace: 0, peaks: [] },
+  towns: [],
+  cover: { crates: 0, walls: 0, cars: 0, containers: 0 },
+};
 
 function fighterDef(id: string): CharacterDef {
   const def = characterById(id);
@@ -18,10 +31,10 @@ function fighterDef(id: string): CharacterDef {
 
 /**
  * A match on seed 1 where only the player and the first bot are left, placed by hand in the
- * open centre of the arena (cover is never placed within COVER_CLEAR_CENTRE of the middle).
+ * middle of the flat test island.
  */
 function duel(playerId: string): { game: Game; player: Fighter; target: Fighter } {
-  const game = new Game(fighterDef(playerId), 1, new RapierPhysics());
+  const game = new Game(fighterDef(playerId), 1, new RapierPhysics(), islandFor(FLAT));
   const [player, target, ...rest] = game.fighters;
   if (!player || !target) throw new Error("Match without fighters");
   for (const other of rest) other.alive = false;
@@ -91,7 +104,7 @@ describe("shooting", () => {
 
   it("walls stop bullets", () => {
     const { game, player, target } = duel("kael");
-    game.physics.addBox({ x: 0, z: 2.5, halfWidth: 2, halfDepth: 0.3, height: 3, angle: 0, kind: "stone", variant: 0 });
+    game.physics.addBox(uprightBox("stone", 0, 0, 2.5, 2, 0.3, 3));
     shootAt(game, player, target.position.x, 1.1, target.position.z);
     expect(target.health).toBe(target.def.maxHealth);
     game.dispose();
@@ -102,7 +115,7 @@ describe("movement", () => {
   it("Gale Step can't pass through a wall, even with a long frame", () => {
     const { game, player } = duel("kael");
     // A 1 m thick wall across the path, 3 m ahead along +x.
-    game.physics.addBox({ x: 3, z: 0, halfWidth: 0.5, halfDepth: 4, height: 3, angle: 0, kind: "stone", variant: 0 });
+    game.physics.addBox(uprightBox("stone", 3, 0, 0, 0.5, 4, 3));
     player.controls.move.set(1, 0);
     player.controls.aimPoint.set(10, 1, 0);
     player.controls.power = true;
@@ -130,7 +143,7 @@ describe("movement", () => {
 
   it("fighters stay on the ground while pushing into a wall", () => {
     const { game, player } = duel("kael");
-    game.physics.addBox({ x: 2, z: 0, halfWidth: 0.5, halfDepth: 3, height: 2.4, angle: 0.4, kind: "stone", variant: 0 });
+    game.physics.addBox(uprightBox("stone", 2, 0, 0, 0.5, 3, 2.4, 0.4));
     player.controls.move.set(1, 0.1).normalize();
     player.controls.aimPoint.set(10, 1, 0);
     for (let i = 0; i < 600; i++) game.step(C.SIM_STEP);
@@ -185,8 +198,57 @@ describe("jumping", () => {
     game.dispose();
   });
 
-  it("the fence is too high to jump over", () => {
-    expect(C.FENCE_HEIGHT).toBeGreaterThan(C.JUMP_HEIGHT + 0.5);
+});
+
+describe("islands", () => {
+  it("nobody can walk or jump off the island", () => {
+    const { game, player } = duel("kael");
+    const edge = edgeRadius(game.island, 0);
+    place(game, player, edge - 6, 0);
+    player.controls.move.set(1, 0);
+    player.controls.aimPoint.set(edge + 50, 1, 0);
+    for (let i = 0; i < 300; i++) {
+      if (i % 30 === 0) player.controls.jump = true;
+      game.step(C.SIM_STEP);
+    }
+    expect(player.position.x).toBeLessThan(edge);
+    expect(player.position.x).toBeGreaterThan(edge - 6);
+    game.dispose();
+  });
+
+  it(`${C.FIGHTER_COUNT} fighters spawn apart, on dry land, on every island`, () => {
+    for (const def of MAPS) {
+      const game = new Game(fighterDef("kael"), 11, new RapierPhysics(), islandFor(def));
+      expect(game.fighters.length).toBe(C.FIGHTER_COUNT);
+      for (const f of game.fighters) {
+        expect(isPlayable(game.island, f.position.x, f.position.z), def.name).toBe(true);
+        expect(f.position.y, def.name).toBeGreaterThan(C.ISLAND.waterLevel);
+        for (const other of game.fighters) {
+          if (other !== f) expect(f.position.distanceTo(other.position), def.name).toBeGreaterThan(10);
+        }
+      }
+      game.dispose();
+    }
+  });
+
+  it("walking up a flight of stairs climbs a whole storey", () => {
+    const game = new Game(fighterDef("kael"), 1, new RapierPhysics(), islandFor(MAPS[0]!));
+    const [player, ...rest] = game.fighters;
+    if (!player) throw new Error("Match without fighters");
+    for (const other of rest) other.alive = false;
+    const flight = game.island.stairs[0]!;
+    // Start a step back from the foot of the flight, then walk straight up it.
+    place(game, player, flight.x - flight.dirX, flight.z - flight.dirZ);
+    player.position.y = flight.y + 0.05;
+    game.physics.teleportFighter(player.body, player.position);
+    player.controls.move.set(flight.dirX, flight.dirZ);
+    player.controls.aimPoint.set(flight.x + flight.dirX * 20, flight.y + 2, flight.z + flight.dirZ * 20);
+    // Twice the flat-ground time: walking up a slope is slower.
+    const steps = Math.ceil((2 * (flight.run + 1.2) / player.def.speed) / C.SIM_STEP);
+    for (let i = 0; i < steps; i++) game.step(C.SIM_STEP);
+    expect(player.position.y).toBeGreaterThan(flight.y + flight.rise - 0.25);
+    expect(player.position.y).toBeLessThan(flight.y + flight.rise + 0.25);
+    game.dispose();
   });
 });
 

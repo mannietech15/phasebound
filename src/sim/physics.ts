@@ -1,6 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as C from "../config";
-import type { BoxSpec } from "./arena";
+import { type BoxSpec, boxCorners } from "./boxes";
+import { groundHeight, type Heightfield } from "./island";
 
 /** A point or direction. Plain numbers, so the rules don't depend on a maths library here. */
 export interface Vec3 {
@@ -25,7 +26,11 @@ export interface FighterBody {
  * engine behind it can change without touching the rules (docs/04-architecture.md).
  */
 export interface Physics {
+  /** The island's ground. Call once, before anything moves. */
+  setGround(ground: Heightfield): void;
   addBox(spec: BoxSpec): StaticHandle;
+  /** Many boxes that never move or go away (an island's buildings and cover), added at once. */
+  addStaticBoxes(specs: readonly BoxSpec[]): void;
   removeBox(handle: StaticHandle): void;
   addFighter(feet: Vec3): FighterBody;
   /**
@@ -68,6 +73,15 @@ const CAPSULE_HALF = (C.FIGHTER_HEIGHT - 2 * C.FIGHTER_RADIUS) / 2;
 /** From the feet up to the capsule's centre. */
 const FEET_TO_CENTRE = CAPSULE_HALF + C.FIGHTER_RADIUS;
 
+/** A box's turn about the vertical (angle), then its tilt about its own x axis so +z rises. */
+function boxRotation(spec: BoxSpec): { x: number; y: number; z: number; w: number } {
+  const sy = Math.sin(spec.angle / 2);
+  const cy = Math.cos(spec.angle / 2);
+  const sx = Math.sin(-spec.tilt / 2);
+  const cx = Math.cos(-spec.tilt / 2);
+  return { x: cy * sx, y: sy * cx, z: -sy * sx, w: cy * cx };
+}
+
 /** The Rapier implementation of `Physics`. */
 export class RapierPhysics implements Physics {
   private readonly world: RAPIER.World;
@@ -75,6 +89,11 @@ export class RapierPhysics implements Physics {
   private readonly boxes = new Map<number, RAPIER.Collider>();
   private readonly fighters = new Map<number, RAPIER.Collider>();
   private nextId = 1;
+  private ground: Heightfield | null = null;
+  /** Every box's bounds, by grid cell, so the open-ground fast path can see what's near. */
+  private readonly boxGrid = new BoxGrid();
+  /** Whether each fighter ended its last move on the ground. */
+  private readonly onGround = new Map<number, boolean>();
   private readonly identity = { x: 0, y: 0, z: 0, w: 1 };
   /**
    * Rapier only sees added or removed colliders in queries after a world step. Instead of
@@ -90,24 +109,79 @@ export class RapierPhysics implements Physics {
     this.controller.setSlideEnabled(true);
     if (C.SNAP_TO_GROUND > 0) this.controller.enableSnapToGround(C.SNAP_TO_GROUND);
     this.controller.setMaxSlopeClimbAngle((C.MAX_SLOPE_DEGREES * Math.PI) / 180);
-    // The ground: a huge, thin slab whose top is at y = 0.
+  }
+
+  setGround(ground: Heightfield): void {
+    // A triangle mesh, not Rapier's heightfield shape: the character controller was about
+    // twice as slow on the heightfield (measured), and the triangles match the bots'
+    // navigation mesh exactly. FIX_INTERNAL_EDGES stops snags where triangles meet.
+    const n = ground.samples;
+    const step = ground.size / ground.cells;
+    const vertices = new Float32Array(n * n * 3);
+    for (let ix = 0; ix < n; ix++) {
+      for (let iz = 0; iz < n; iz++) {
+        const k = (ix * n + iz) * 3;
+        vertices[k] = -ground.size / 2 + ix * step;
+        vertices[k + 1] = ground.heights[ix * n + iz]!;
+        vertices[k + 2] = -ground.size / 2 + iz * step;
+      }
+    }
+    const indices: number[] = [];
+    const h = ground.heights;
+    for (let ix = 0; ix < ground.cells; ix++) {
+      for (let iz = 0; iz < ground.cells; iz++) {
+        const a = ix * n + iz;
+        const b = (ix + 1) * n + iz;
+        if (Math.max(h[a]!, h[a + 1]!, h[b]!, h[b + 1]!) < C.PHYSICS_GROUND_SKIP_BELOW) continue;
+        indices.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+    }
     this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(1000, 0.5, 1000).setTranslation(0, -0.5, 0).setCollisionGroups(WORLD_GROUPS),
+      RAPIER.ColliderDesc.trimesh(vertices, new Uint32Array(indices), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
+        .setCollisionGroups(WORLD_GROUPS),
     );
+    this.ground = ground;
+    this.dirty = true;
   }
 
   addBox(spec: BoxSpec): StaticHandle {
-    const half = spec.angle / 2;
     const collider = this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(spec.halfWidth, spec.height / 2, spec.halfDepth)
-        .setTranslation(spec.x, spec.height / 2, spec.z)
-        .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) })
+        .setTranslation(spec.x, spec.y + spec.height / 2, spec.z)
+        .setRotation(boxRotation(spec))
         .setCollisionGroups(WORLD_GROUPS),
     );
     this.dirty = true;
     const id = this.nextId++;
     this.boxes.set(id, collider);
+    this.boxGrid.add(id, spec);
     return { id, spec };
+  }
+
+  addStaticBoxes(specs: readonly BoxSpec[]): void {
+    // Thousands of separate colliders made every character move slow, however far away they
+    // were (measured: about 4x slower with an island's 6,000 boxes). Grouped into one compound
+    // shape per patch of ground, each with its own internal tree, moves stay cheap.
+    const cells = new Map<string, BoxSpec[]>();
+    for (const spec of specs) {
+      const key = `${Math.floor(spec.x / C.PHYSICS_CELL)},${Math.floor(spec.z / C.PHYSICS_CELL)}`;
+      const cell = cells.get(key);
+      if (cell) cell.push(spec);
+      else cells.set(key, [spec]);
+    }
+    for (const spec of specs) this.boxGrid.add(0, spec);
+    for (const group of cells.values()) {
+      const origin = group[0]!;
+      const shapes = group.map((spec) => new RAPIER.Cuboid(spec.halfWidth, spec.height / 2, spec.halfDepth));
+      const positions = group.map((spec) => ({ x: spec.x - origin.x, y: spec.y + spec.height / 2, z: spec.z - origin.z }));
+      const rotations = group.map(boxRotation);
+      this.world.createCollider(
+        RAPIER.ColliderDesc.compound(shapes, positions, rotations)
+          .setTranslation(origin.x, 0, origin.z)
+          .setCollisionGroups(WORLD_GROUPS),
+      );
+    }
+    this.dirty = true;
   }
 
   removeBox(handle: StaticHandle): void {
@@ -115,6 +189,7 @@ export class RapierPhysics implements Physics {
     if (!collider) return;
     this.world.removeCollider(collider, false);
     this.boxes.delete(handle.id);
+    this.boxGrid.remove(handle.id);
     this.dirty = true;
   }
 
@@ -131,6 +206,7 @@ export class RapierPhysics implements Physics {
   }
 
   moveFighter(body: FighterBody, feet: Vec3, delta: Vec3): boolean {
+    if (this.walkOpenGround(body, feet, delta)) return true;
     this.refresh();
     const collider = this.fighterCollider(body);
     collider.setTranslation({ x: feet.x, y: feet.y + FEET_TO_CENTRE, z: feet.z });
@@ -144,10 +220,38 @@ export class RapierPhysics implements Physics {
       this.applyMove(collider, feet, 0, delta.y, 0);
       grounded = this.controller.computedGrounded();
     }
+    this.onGround.set(body.id, grounded);
     return grounded;
   }
 
+  /**
+   * The fast path: a fighter standing on open ground, with nothing solid in reach, simply
+   * follows the ground's triangles. Returns false (and moves nothing) whenever the full
+   * capsule sweep is needed: in the air, near any box, or on ground too steep to walk.
+   */
+  private walkOpenGround(body: FighterBody, feet: Vec3, delta: Vec3): boolean {
+    const { ground } = this;
+    if (!ground || delta.y > 0 || this.onGround.get(body.id) !== true) return false;
+    const here = groundHeight(ground, feet.x, feet.z);
+    if (Math.abs(feet.y - (here + C.CONTROLLER_SKIN)) > 0.05) return false; // standing on something else
+    const x = feet.x + delta.x;
+    const z = feet.z + delta.z;
+    const reach = C.FIGHTER_RADIUS + C.OPEN_GROUND_MARGIN;
+    if (this.boxGrid.near(Math.min(feet.x, x) - reach, Math.max(feet.x, x) + reach,
+      Math.min(feet.z, z) - reach, Math.max(feet.z, z) + reach, feet.y - 1, feet.y + C.FIGHTER_HEIGHT + 1)) return false;
+    const there = groundHeight(ground, x, z);
+    const across = Math.hypot(delta.x, delta.z);
+    const maxRise = Math.tan((C.MAX_SLOPE_DEGREES * Math.PI) / 180) * across;
+    // Too steep up (the sweep slides), or a drop the snap wouldn't follow (the fighter falls).
+    if (there - here > maxRise || here - there > C.SNAP_TO_GROUND + maxRise) return false;
+    feet.x = x;
+    feet.z = z;
+    feet.y = there + C.CONTROLLER_SKIN;
+    return true;
+  }
+
   teleportFighter(body: FighterBody, feet: Vec3): void {
+    this.onGround.set(body.id, false); // let the full sweep find the ground again
     this.fighterCollider(body).setTranslation({ x: feet.x, y: feet.y + FEET_TO_CENTRE, z: feet.z });
   }
 
@@ -200,5 +304,68 @@ export class RapierPhysics implements Physics {
     const collider = this.fighters.get(body.id);
     if (!collider) throw new Error(`Unknown fighter body ${body.id}`);
     return collider;
+  }
+}
+
+/**
+ * Box bounds bucketed on a flat grid. Answers "is any box near here?" without asking the
+ * physics engine, which is what makes the open-ground fast path cheap.
+ */
+class BoxGrid {
+  private readonly cells = new Map<number, number[]>();
+  /** Bounds per entry: minX, maxX, minY, maxY, minZ, maxZ. */
+  private readonly bounds: number[][] = [];
+  private readonly owners: number[] = [];
+  private readonly removed = new Set<number>();
+
+  add(owner: number, spec: BoxSpec): void {
+    const corners = boxCorners(spec);
+    const b = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
+    for (let i = 0; i < corners.length; i += 3) {
+      b[0] = Math.min(b[0]!, corners[i]!);
+      b[1] = Math.max(b[1]!, corners[i]!);
+      b[2] = Math.min(b[2]!, corners[i + 1]!);
+      b[3] = Math.max(b[3]!, corners[i + 1]!);
+      b[4] = Math.min(b[4]!, corners[i + 2]!);
+      b[5] = Math.max(b[5]!, corners[i + 2]!);
+    }
+    const index = this.bounds.length;
+    this.bounds.push(b);
+    this.owners.push(owner);
+    this.forCells(b[0]!, b[1]!, b[4]!, b[5]!, (key) => {
+      const cell = this.cells.get(key);
+      if (cell) cell.push(index);
+      else this.cells.set(key, [index]);
+    });
+  }
+
+  /** Forgets a box added with this owner id (Nyra's wall sinking). */
+  remove(owner: number): void {
+    this.owners.forEach((o, i) => {
+      if (o === owner && owner !== 0) this.removed.add(i);
+    });
+  }
+
+  near(minX: number, maxX: number, minZ: number, maxZ: number, minY: number, maxY: number): boolean {
+    let found = false;
+    this.forCells(minX, maxX, minZ, maxZ, (key) => {
+      if (found) return;
+      for (const i of this.cells.get(key) ?? []) {
+        if (this.removed.has(i)) continue;
+        const b = this.bounds[i]!;
+        if (b[0]! <= maxX && b[1]! >= minX && b[4]! <= maxZ && b[5]! >= minZ && b[2]! <= maxY && b[3]! >= minY) {
+          found = true;
+          return;
+        }
+      }
+    });
+    return found;
+  }
+
+  private forCells(minX: number, maxX: number, minZ: number, maxZ: number, visit: (key: number) => void): void {
+    const size = C.BOX_GRID_CELL;
+    for (let cx = Math.floor(minX / size); cx <= Math.floor(maxX / size); cx++) {
+      for (let cz = Math.floor(minZ / size); cz <= Math.floor(maxZ / size); cz++) visit(cx * 100003 + cz);
+    }
   }
 }

@@ -1,4 +1,3 @@
-import { CHARACTERS, type CharacterDef } from "../characters";
 import type { Game, KillEvent } from "../sim/game";
 
 function el<T extends HTMLElement>(id: string): T {
@@ -7,72 +6,26 @@ function el<T extends HTMLElement>(id: string): T {
   return found as T;
 }
 
-/** Everything drawn in HTML on top of the 3D view: menus, health, the kill feed. */
+/** The HTML drawn over a match: health, power, the zone timer, the kill feed, the end screen. */
 export class Hud {
   private readonly hud = el("hud");
-  private readonly menu = el("menu");
   private readonly end = el("end");
-  private readonly loading = el("loading");
   private shownKills = 0;
 
-  /** The start-up screen, also used to explain why the game can't start. */
-  showLoading(message: string): void {
-    el("loading-status").textContent = message;
-    this.loading.hidden = false;
-    this.menu.hidden = true;
-    this.end.hidden = true;
-    this.hud.hidden = true;
-  }
-
-  /** Builds the character cards and calls `onPick` when one is chosen. */
-  buildRoster(selected: CharacterDef, onPick: (def: CharacterDef) => void): void {
-    const roster = el("roster");
-    roster.replaceChildren();
-    for (const def of CHARACTERS) {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "fighter-card";
-      card.style.setProperty("--swatch", `#${def.color.toString(16).padStart(6, "0")}`);
-      card.setAttribute("aria-pressed", String(def === selected));
-      const title = document.createElement("h2");
-      title.textContent = def.name;
-      const element = document.createElement("span");
-      element.className = "element";
-      element.textContent = `${def.element} fighter`;
-      const powerTitle = document.createElement("p");
-      powerTitle.className = "power-title";
-      powerTitle.textContent = `${def.power.name} (${def.power.cooldown} s)`;
-      const description = document.createElement("p");
-      description.textContent = def.power.description;
-      const stats = document.createElement("p");
-      stats.className = "stats";
-      stats.textContent = `Health ${def.maxHealth}  Speed ${def.speed}`;
-      card.append(title, element, powerTitle, description, stats);
-      card.addEventListener("click", () => {
-        for (const other of roster.children) other.setAttribute("aria-pressed", "false");
-        card.setAttribute("aria-pressed", "true");
-        onPick(def);
-      });
-      roster.append(card);
-    }
-  }
-
-  showMenu(): void {
-    this.loading.hidden = true;
-    this.menu.hidden = false;
+  /** Hides the end screen and the in-game HUD (back to the lobby). */
+  hideAll(): void {
     this.end.hidden = true;
     this.hud.hidden = true;
   }
 
   startMatch(game: Game): void {
-    this.loading.hidden = true;
-    this.menu.hidden = true;
     this.end.hidden = true;
     this.hud.hidden = false;
     this.shownKills = 0;
     el("feed").replaceChildren();
     el("who").textContent = `${game.player.def.name}, ${game.player.def.element}`;
     el("power-name").textContent = game.player.def.power.name;
+    el("map-name").textContent = game.island.def.name;
   }
 
   update(game: Game, pointerLocked: boolean): void {
@@ -97,6 +50,8 @@ export class Hud {
     el("end-detail").textContent = won
       ? `You beat ${game.fighters.length - 1} fighters with ${kills}.`
       : `You placed #${place} of ${game.fighters.length} with ${kills}.`;
+    el("end-map").textContent = game.island.def.name;
+    this.end.classList.toggle("won", won);
     this.end.hidden = false;
     this.hud.hidden = true;
   }

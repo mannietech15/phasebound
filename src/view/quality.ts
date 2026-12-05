@@ -3,7 +3,7 @@ import { QUALITY } from "../config";
 export type QualityName = keyof typeof QUALITY;
 export type QualityPreset = (typeof QUALITY)[QualityName];
 
-const STORAGE_KEY = "ember-arena.quality";
+const STORAGE_KEY = "phasebound.quality";
 const DEFAULT: QualityName = "medium";
 
 function isQualityName(value: string | null): value is QualityName {

@@ -3,14 +3,77 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Ember Arena</title>
+    <meta name="theme-color" content="#07040a" />
+    <title>PhaseBound</title>
+    <link rel="preload" as="image" href="/assets/brand/intro.jpg" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <canvas id="game"></canvas>
 
+    <section id="intro" aria-label="PhaseBound">
+      <img src="/assets/brand/intro.jpg" alt="PhaseBound" />
+      <div class="intro-status">
+        <p id="loading-status" role="status">Starting up</p>
+        <div class="progress"><i id="loading-bar"></i></div>
+      </div>
+    </section>
+
+    <section id="lobby" hidden>
+      <header class="lobby-top">
+        <img class="logo" src="/assets/brand/logo.jpg" alt="PhaseBound" />
+        <span class="mode">Battle royale · 20 fighters</span>
+        <label class="setting">Graphics <select id="quality"></select></label>
+      </header>
+
+      <div class="fighter-panel">
+        <p class="eyebrow"><span id="fighter-count"></span> · Choose your fighter</p>
+        <h1 id="fighter-name"></h1>
+        <p id="fighter-element" class="element"></p>
+        <dl class="stats">
+          <div><dt>Health</dt><dd><span class="meter"><i id="stat-health"></i></span><b id="value-health"></b></dd></div>
+          <div><dt>Speed</dt><dd><span class="meter"><i id="stat-speed"></i></span><b id="value-speed"></b></dd></div>
+          <div><dt>Recharge</dt><dd><span class="meter"><i id="stat-recharge"></i></span><b id="value-recharge"></b></dd></div>
+        </dl>
+        <div class="power-card">
+          <kbd>Q</kbd>
+          <div>
+            <h2 id="power-title"></h2>
+            <p id="power-text"></p>
+          </div>
+        </div>
+      </div>
+
+      <button id="previous" class="turn left" type="button" aria-label="Previous fighter"></button>
+      <button id="next" class="turn right" type="button" aria-label="Next fighter"></button>
+      <div id="fighter-dots" class="dots" aria-hidden="true"></div>
+
+      <div class="lobby-bottom">
+        <div class="islands">
+          <p class="eyebrow">Drop zone</p>
+          <div id="island-list" role="radiogroup" aria-label="Island"></div>
+        </div>
+        <div class="deploy">
+          <h2 id="island-name"></h2>
+          <p id="island-blurb"></p>
+          <button id="play" type="button">Deploy</button>
+        </div>
+      </div>
+
+      <footer class="controls">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span>
+        <span><b>Mouse</b> aim</span>
+        <span><b>Left click</b> or <kbd>F</kbd> shoot</span>
+        <span><kbd>Q</kbd> power</span>
+        <span><kbd>Space</kbd> jump</span>
+        <span><kbd>Esc</kbd> free the mouse</span>
+        <span class="tip">On a laptop touchpad, turn off “disable touchpad while typing” to shoot while you run.</span>
+      </footer>
+    </section>
+
     <div id="hud" hidden>
       <div class="top">
+        <span id="map-name"></span>
         <span id="alive"></span>
         <span id="zone"></span>
       </div>
@@ -33,33 +96,13 @@
       <div id="zone-warning" hidden>Outside the zone</div>
     </div>
 
-    <section id="loading" class="overlay">
-      <h1>Ember Arena</h1>
-      <p id="loading-status" class="lede" role="status">Loading…</p>
-    </section>
-
-    <section id="menu" class="overlay" hidden>
-      <h1>Ember Arena</h1>
-      <p class="lede">Eight fighters. One shrinking circle. Pick who you are.</p>
-      <div id="roster"></div>
-      <button id="play" type="button">Drop in</button>
-      <label class="setting">Graphics <select id="quality"></select></label>
-      <p class="controls">
-        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move
-        <span>Mouse</span> aim
-        <span>Left click</span> shoot
-        <kbd>Q</kbd> power
-        <kbd>Space</kbd> jump
-        <kbd>Esc</kbd> free the mouse
-      </p>
-    </section>
-
     <section id="end" class="overlay" hidden>
+      <p class="eyebrow" id="end-map"></p>
       <h1 id="end-title"></h1>
       <p id="end-detail" class="lede"></p>
       <div class="actions">
         <button id="again" type="button">Play again</button>
-        <button id="change" type="button" class="quiet">Change fighter</button>
+        <button id="change" type="button" class="quiet">Back to lobby</button>
       </div>
     </section>
 

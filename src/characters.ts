@@ -43,7 +43,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
     element: "Wind",
     color: 0x3f8f86,
     accent: 0xd8f3ee,
-    maxHealth: 100,
+    maxHealth: 108,
     speed: 9.5,
     model: "kael",
     suit: null,
@@ -62,7 +62,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
     element: "Stone",
     color: 0x8a6a4a,
     accent: 0xe9d7b8,
-    maxHealth: 115,
+    maxHealth: 132,
     speed: 8,
     model: "kael", // until Nyra has her own model
     suit: { hue: 32, saturation: 0.75 },
@@ -81,7 +81,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
     element: "Fire",
     color: 0xb4432c,
     accent: 0xffc59a,
-    maxHealth: 110,
+    maxHealth: 104,
     speed: 9.2,
     model: "kael", // until Vex has their own model
     suit: { hue: 4, saturation: 1.1 },
@@ -100,7 +100,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
     element: "Tide",
     color: 0x6b5bd6,
     accent: 0xd9d2ff,
-    maxHealth: 85,
+    maxHealth: 76,
     speed: 9.3,
     model: "kael", // reshaped as a woman until Mira has her own model
     suit: { hue: 262, saturation: 0.9 },

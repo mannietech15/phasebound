@@ -1,6 +1,6 @@
 # 00 · Vision
 
-## What Ember Arena is becoming
+## What PhaseBound is becoming
 
 You stand in the glowing hall of an alien dropship with the other fighters, nobody able to
 hurt anyone yet, trying out your power on practice targets while the countdown runs. The

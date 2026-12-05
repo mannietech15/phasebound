@@ -1,12 +1,36 @@
+import { readFileSync } from "node:fs";
 import { BotBrain } from "../src/bots/bot";
 import type { CharacterDef } from "../src/characters";
-import { SIM_STEP } from "../src/config";
+import { SIM_STEP, ZONE_PHASES } from "../src/config";
+import { MAPS, type MapDef } from "../src/maps";
+import { Navigator } from "../src/nav/navigator";
 import { Game } from "../src/sim/game";
+import { islandFor } from "../src/sim/island";
 import { RapierPhysics } from "../src/sim/physics";
 import { createRng } from "../src/sim/rng";
 
-/** Safety net: a match that hasn't ended by then is reported as a draw. */
-export const TIME_LIMIT = 300;
+/** Safety net: a match still going this long after the zone has closed is reported as stuck. */
+export const TIME_LIMIT = ZONE_PHASES.reduce((sum, p) => sum + p.wait + p.shrink, 0) + 60;
+
+/** The island a seed plays on, so a run of seeds covers every island. */
+export function mapForSeed(seed: number): MapDef {
+  return MAPS[seed % MAPS.length]!;
+}
+
+const navigators = new Map<string, Navigator>();
+
+/**
+ * The island's navigation mesh, read once from what `npm run build-navmesh` saved.
+ * `initNavigation()` must have been awaited first.
+ */
+export function navigatorFor(map: MapDef): Navigator {
+  let nav = navigators.get(map.id);
+  if (!nav) {
+    nav = Navigator.fromBytes(readFileSync(`public/assets/navmesh/${map.id}.bin`));
+    navigators.set(map.id, nav);
+  }
+  return nav;
+}
 
 export interface MatchResult {
   readonly game: Game;
@@ -16,12 +40,14 @@ export interface MatchResult {
 
 /**
  * Plays one match with bots driving every fighter, until one is left. Shared by the sim and
- * the tests. `initPhysics()` must have been awaited first. The caller disposes the game.
+ * the tests. `initPhysics()` and `initNavigation()` must have been awaited first. The caller
+ * disposes the game.
  */
-export function playMatch(playerDef: CharacterDef, seed: number, maxTime = TIME_LIMIT): MatchResult {
-  const game = new Game(playerDef, seed, new RapierPhysics());
+export function playMatch(playerDef: CharacterDef, seed: number, maxTime = TIME_LIMIT, map = mapForSeed(seed)): MatchResult {
+  const game = new Game(playerDef, seed, new RapierPhysics(), islandFor(map));
+  const nav = navigatorFor(map);
   const rng = createRng(seed ^ 0x5eed);
-  const brains = game.fighters.map((f) => new BotBrain(f, rng));
+  const brains = game.fighters.map((f) => new BotBrain(f, rng, nav));
   let hits = 0;
   let headshots = 0;
   game.onEvent = (event) => {

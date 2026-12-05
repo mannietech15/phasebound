@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { EFFECTS, NOVA_RADIUS } from "../config";
 import type { Bullet, Game, GameEvent } from "../sim/game";
-import { ArenaView } from "./arena-view";
 import type { BodyModel } from "./body-model";
 import { Effects } from "./effects";
 import { FighterView } from "./fighter-view";
+import { IslandView } from "./island-view";
 import type { QualityPreset } from "./quality";
 import { ZoneView } from "./zone-view";
 
@@ -26,7 +26,7 @@ const muzzle = new THREE.Vector3();
  */
 export class GameView {
   readonly scene = new THREE.Scene();
-  private readonly arena: ArenaView;
+  private readonly island: IslandView;
   private readonly zone: ZoneView;
   private readonly fighters: FighterView[];
   private readonly effects = new Effects();
@@ -44,7 +44,7 @@ export class GameView {
 
   constructor(private readonly game: Game, quality: QualityPreset, bodies: ReadonlyMap<string, BodyModel>,
     renderer: THREE.WebGLRenderer) {
-    this.arena = new ArenaView(this.scene, game.arena, game.seed, quality, renderer);
+    this.island = new IslandView(this.scene, game.island, quality, renderer);
     this.zone = new ZoneView(this.scene, game.zone);
     this.fighters = game.fighters.map((fighter) => {
       const view = new FighterView(fighter, bodies.get(fighter.def.model) ?? null);
@@ -64,25 +64,24 @@ export class GameView {
     this.effects.setViewport(heightPixels, fovDegrees);
   }
 
-  /** What the player's crosshair ray can land on: cover, the ground, and living enemies. */
-  aimTargets(): THREE.Object3D[] {
-    const enemies = this.fighters.filter((v) => !v.fighter.isPlayer && v.fighter.alive).map((v) => v.aimProxy);
-    return [...this.arena.solidMeshes, ...enemies];
+  /** The living enemies' aim boxes: what the crosshair can land on besides the world. */
+  enemyAimTargets(): THREE.Object3D[] {
+    return this.fighters.filter((v) => !v.fighter.isPlayer && v.fighter.alive).map((v) => v.aimProxy);
   }
 
   /**
    * Brings every mesh up to date. `alpha` (0 to 1) is how far real time is between the last
    * two simulation steps; `frameTime` is the real seconds since the last frame.
    */
-  sync(alpha: number, frameTime: number, camera: THREE.Camera): void {
+  sync(alpha: number, frameTime: number, camera: THREE.PerspectiveCamera): void {
     for (const view of this.fighters) {
       view.sync(alpha, frameTime, camera);
       const f = view.fighter;
       if (f.alive && f.healTimeLeft > 0) this.effects.healAura(view.group.position, frameTime, f.def.color);
     }
     this.zone.sync();
-    this.arena.syncWards(this.game.wards);
-    this.arena.animate(frameTime);
+    this.island.syncWards(this.game.wards);
+    this.island.animate(frameTime, camera.position, this.fighters[this.game.player.id]?.group.position ?? camera.position);
     this.syncBullets(alpha, frameTime);
     this.effects.update(frameTime);
   }

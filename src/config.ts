@@ -6,21 +6,80 @@ export const SIM_STEP = 1 / 60;
 /** Longest real frame we catch up on; a hidden tab coming back doesn't run minutes of game. */
 export const MAX_FRAME_TIME = 0.25;
 
-// ── Arena and match ─────────────────────────────────────────────────────────────────────────
-export const ARENA_HALF_SIZE = 60;
-export const BOT_COUNT = 7;
-/** Cover pieces scattered on the map, and how much of the centre is kept open. */
-export const COVER_COUNT = 46;
-export const COVER_SPREAD = 55;
-export const COVER_CLEAR_CENTRE = 6;
-/** Share of cover that is crates; the rest are long, low stone walls. */
-export const CRATE_SHARE = 0.65;
-/** Tall enough that a jump (JUMP_HEIGHT) can't clear it and leave the arena. */
-export const FENCE_HEIGHT = 2.2;
-/** How far apart fighters start, and how far from that spot a spawn may wander. */
-export const SPAWN_RING = 48;
-export const SPAWN_SCATTER = 6;
+// ── Island and match ────────────────────────────────────────────────────────────────────────
+/** Fighters in a match: you and the bots (docs/06-decisions.md, D3). */
+export const FIGHTER_COUNT = 20;
+export const BOT_COUNT = FIGHTER_COUNT - 1;
 
+export const ISLAND = {
+  /** The simulated ground: a square this wide (metres), centred on the island. */
+  groundSize: 960,
+  /** Grid cells along each side: 2.5 m apart. */
+  groundCells: 384,
+  /** The sea's surface. */
+  waterLevel: 0,
+  /** How deep the sea floor drops away from the coast. */
+  seaDepth: 9,
+  /** From the beach to deep water (metres). */
+  shelf: 46,
+  /** Fighters may wade in water up to this deep; an invisible wall stands where it gets deeper. */
+  wadeDepth: 0.8,
+  edgeWallHeight: 10,
+  edgeSegments: 200,
+  /** Land rises from the beach to full hills over this distance inland (metres). */
+  inlandRise: 90,
+  /** A town stands on flat ground that blends back into the land over this distance. */
+  townBlend: 30,
+  /** Towns never sit lower than this above the sea. */
+  townMinHeight: 1.4,
+  /** Streets: block size (lot plus street) and street width, metres. */
+  blockSize: 34,
+  streetWidth: 11,
+  /** Space kept clear around each building. */
+  buildingGap: 4,
+  /** Spawns: at least this far apart (relaxed if the island can't fit everyone). */
+  spawnGap: 45,
+  /** Fighters who fall this far below the sea's surface are out (a safety net). */
+  fallOut: 30,
+} as const;
+
+/**
+ * Buildings: every piece in metres. Doors and stair lanes are 2.4 m wide: the bots' navigation
+ * mesh shrinks every edge by a fighter's radius, and narrower ones close up.
+ */
+export const BUILDING = {
+  wallThickness: 0.3,
+  slabThickness: 0.3,
+  doorWidth: 2.4,
+  doorHeight: 2.7,
+  windowWidth: 1.4,
+  windowSill: 1.05,
+  windowTop: 2.5,
+  windowSpacing: 4.2,
+  /** Stairs: each flight is a ramp in one of two lanes along the back wall, switching back. */
+  stairWidth: 2.4,
+  stairRun: 6.2,
+  stairLanding: 1.7,
+  stairThickness: 0.25,
+  /** The low wall round a flat roof. */
+  parapet: 1.1,
+  /** Pitched roofs rise at this angle (radians). */
+  roofPitch: 0.5,
+  /** A table or counter on each floor, as cover indoors. */
+  furniture: { length: 2.2, depth: 0.9, height: 1.05 },
+} as const;
+
+/** Loose cover scattered across the island. */
+export const COVER = {
+  /** Crates come in a few colours (view only). */
+  crateVariants: 3,
+  crateSize: [0.9, 1.7],
+  crateHeight: [1.6, 2.8],
+  wallLength: [3, 6],
+  wallHeight: [1.6, 2.6],
+  car: { length: 4.4, width: 1.9, height: 1.5 },
+  container: { length: 6.1, width: 2.45, height: 2.6 },
+} as const;
 // ── Fighter body ────────────────────────────────────────────────────────────────────────────
 export const FIGHTER_RADIUS = 0.6;
 export const FIGHTER_HEIGHT = 1.9;
@@ -35,12 +94,21 @@ export const JUMP_COYOTE_TIME = 0.1;
 export const JUMP_BUFFER_TIME = 0.1;
 /** Gap the physics keeps between a fighter and walls, so it never sticks inside them. */
 export const CONTROLLER_SKIN = 0.02;
-/**
- * Keeps fighters glued to the ground when walking down slopes and stairs. Off (0) while the
- * arena is flat: it nearly doubles the cost of every move. P1 turns it on with the stairs.
- */
-export const SNAP_TO_GROUND = 0;
+/** Keeps fighters glued to the ground walking down slopes and stairs (metres it may drop). */
+export const SNAP_TO_GROUND = 0.45;
 export const MAX_SLOPE_DEGREES = 45;
+/** An island's boxes are grouped into one physics shape per square this wide (metres). */
+export const PHYSICS_CELL = 96;
+/**
+ * The fast path for walking on open ground: when no box is within this margin of a grounded
+ * fighter's move, the physics follows the ground's triangles directly instead of sweeping the
+ * capsule (the full sweep costs many times more, and open ground is most of an island).
+ */
+export const OPEN_GROUND_MARGIN = 0.6;
+/** Grid cell (metres) of the lookup that finds boxes near a fighter. */
+export const BOX_GRID_CELL = 8;
+/** Ground cells entirely deeper than this aren't given to the physics: nobody can reach them. */
+export const PHYSICS_GROUND_SKIP_BELOW = -3;
 
 /**
  * Hitboxes for a standing fighter, in metres above the feet: three upright cylinders stacked
@@ -81,6 +149,8 @@ export const WALL_HEIGHT = 2.6;
 /** How far in front of Nyra the wall rises. */
 export const WALL_DISTANCE = 2.6;
 export const WALL_LIFETIME = 6;
+/** The wall starts this far below Nyra's feet, so it meets sloping ground without a gap. */
+export const WALL_SINK_DEPTH = 0.6;
 /** The wall rises out of the ground, and sinks back at the end (seconds). */
 export const WALL_RISE_TIME = 0.15;
 export const WALL_SINK_TIME = 0.3;
@@ -91,21 +161,27 @@ export const NOVA_EDGE_FALLOFF = 0.4;
 export const NOVA_KNOCKBACK = 3.5;
 
 // ── Zone ────────────────────────────────────────────────────────────────────────────────────
-/** The safe zone shrinks in phases: wait, then shrink to the next radius. */
-export const ZONE_PHASES: readonly { wait: number; shrink: number; radius: number; dps: number }[] = [
-  { wait: 12, shrink: 15, radius: 40, dps: 3 },
-  { wait: 10, shrink: 12, radius: 24, dps: 5 },
-  { wait: 8, shrink: 10, radius: 12, dps: 8 },
-  { wait: 8, shrink: 10, radius: 0, dps: 14 }, // closes fully, so every match ends
+/**
+ * The safe zone shrinks in phases: wait, then shrink to the next radius, given as a share of
+ * the island's starting circle so the same plan fits any island.
+ */
+export const ZONE_PHASES: readonly { wait: number; shrink: number; share: number; dps: number }[] = [
+  { wait: 45, shrink: 40, share: 0.62, dps: 2 },
+  { wait: 35, shrink: 35, share: 0.38, dps: 3 },
+  { wait: 30, shrink: 30, share: 0.22, dps: 5 },
+  { wait: 25, shrink: 25, share: 0.11, dps: 8 },
+  { wait: 20, shrink: 20, share: 0.045, dps: 12 },
+  { wait: 15, shrink: 20, share: 0, dps: 18 }, // closes fully, so every match ends
 ];
-export const ZONE_START_RADIUS = 58;
 /** The next circle's centre is placed within this share of the room it has. */
 export const ZONE_SHIFT = 0.8;
+/** Tries at finding a zone centre on land before accepting one over water. */
+export const ZONE_CENTRE_TRIES = 24;
 
 // ── Bots ────────────────────────────────────────────────────────────────────────────────────
 export const BOT = {
   /** How far a bot can spot an enemy. */
-  sight: 25,
+  sight: 40,
   /** Enemies this close are hunted even when hidden behind cover. */
   hearing: 14,
   /** Bots shoot only at targets nearer than this. */
@@ -141,6 +217,8 @@ export const BOT = {
   /** The zone takes over near its edge: run for the middle. */
   zoneMargin: 4,
   zoneRunWeight: 1.5,
+  /** Share of wander goals that are a building's upper floor or roof (with a navigation mesh). */
+  climbChance: 0.3,
   /** Wander targets are picked within this share of the zone radius. */
   wanderShare: 0.6,
   wanderMinRadius: 2,
@@ -159,6 +237,42 @@ export const BOT = {
   stuckMinInput: 0.5,
 } as const;
 
+// ── Bot navigation (docs/06-decisions.md, D6) ───────────────────────────────────────────────
+/**
+ * The navigation mesh: the walkable surface the bots plan paths over, built ahead of time by
+ * `npm run build-navmesh`. Cells of 0.2 m: at 0.3 m, stairs in buildings standing at odd
+ * angles rasterised too roughly and some flights lost their connection (measured).
+ */
+export const NAVMESH = {
+  cellSize: 0.2,
+  cellHeight: 0.2,
+  tileSize: 96,
+  /** Slopes steeper than this aren't walked (the physics allows MAX_SLOPE_DEGREES). */
+  maxSlope: 40,
+  /** Highest step a bot walks up without jumping (metres). */
+  maxClimb: 0.4,
+  maxSimplificationError: 1.3,
+  detailSampleDist: 6,
+  detailSampleMaxError: 1,
+  /** Ground cells entirely deeper than this under the sea aren't handed to the builder. */
+  skipBelow: -2.5,
+} as const;
+
+export const NAV = {
+  /** How far from a point (metres, each way) to look for the navigation mesh. */
+  searchX: 3,
+  searchY: 6,
+  maxPathPolys: 2048,
+  maxPathPoints: 512,
+  /** A path corner counts as reached this close (flat distance) and within this height. */
+  cornerReach: 0.9,
+  cornerHeight: 2.2,
+  /** Plan a new path this often while following one (seconds). */
+  repathEvery: 2.5,
+  /** While chasing a moving target, re-plan this often. */
+  chaseRepathEvery: 0.8,
+} as const;
+
 // ── Camera and controls (browser only) ──────────────────────────────────────────────────────
 export const CAMERA = {
   fov: 70,
@@ -168,7 +282,9 @@ export const CAMERA = {
   pivotHeight: 1.7,
   shoulderOffset: 0.9,
   distance: 5.5,
-  minHeight: 0.4,
+  /** When a wall is behind you the camera moves in, keeping this gap, but no nearer than this. */
+  wallGap: 0.3,
+  minDistance: 1.2,
   startPitch: 0.12,
   minPitch: -0.6,
   maxPitch: 0.9,
@@ -184,86 +300,107 @@ export const DEMO_MAX_SPEED = 50;
 export const DEMO_MAX_SKIP = 240;
 
 // ── Graphics quality presets (browser only, docs/02-art-direction.md) ───────────────────────
+/**
+ * `terrainStride` 1 draws every ground sample (2.5 m apart), 2 every other one. `shadowArea`
+ * is the half-width of the sun's shadow box, which follows the camera.
+ */
 export const QUALITY = {
   low: {
-    label: "Low", maxPixelRatio: 1, renderScale: 0.75, antialias: false, shadowMapSize: 0,
-    trees: 250, grass: 0, rocks: 80, terrainSegments: 128, groundTexture: 1024,
+    label: "Low", maxPixelRatio: 1, renderScale: 0.75, antialias: false, shadowMapSize: 0, shadowArea: 0,
+    trees: 900, grass: 0, rocks: 160, terrainStride: 2, weather: 600, buildingShadows: false,
   },
   medium: {
-    label: "Medium", maxPixelRatio: 1.5, renderScale: 1, antialias: true, shadowMapSize: 2048,
-    trees: 700, grass: 14000, rocks: 160, terrainSegments: 200, groundTexture: 2048,
+    label: "Medium", maxPixelRatio: 1.5, renderScale: 1, antialias: true, shadowMapSize: 2048, shadowArea: 70,
+    trees: 1800, grass: 12000, rocks: 320, terrainStride: 1, weather: 1500, buildingShadows: true,
   },
   high: {
-    label: "High", maxPixelRatio: 2, renderScale: 1, antialias: true, shadowMapSize: 4096,
-    trees: 1500, grass: 40000, rocks: 260, terrainSegments: 280, groundTexture: 2048,
+    label: "High", maxPixelRatio: 2, renderScale: 1, antialias: true, shadowMapSize: 4096, shadowArea: 110,
+    trees: 3800, grass: 30000, rocks: 520, terrainStride: 1, weather: 3000, buildingShadows: true,
   },
 } as const;
 
 // ---------------------------------------------------------------------------------------------
-// The landscape around the arena (view only: the rules never see any of it).
+// What grows on the islands, the sky and the weather (view only: the rules never see any of it).
+// Each island's colours and light live in src/maps.ts.
 // ---------------------------------------------------------------------------------------------
 
-export const LANDSCAPE = {
-  /** Width of the whole terrain square (metres). */
-  size: 1600,
-  /** Flat apron around the arena before the land starts to rise. */
-  flatMargin: 8,
-  /** Distance over which the land rises from flat to full hills. */
-  riseDistance: 70,
-  /** Rolling hills: height and feature size (metres). */
-  hillHeight: 26,
-  hillScale: 110,
-  /** Mountains behind the hills (north, east and west). */
-  mountainStart: 240,
-  mountainFull: 480,
-  mountainHeight: 170,
-  mountainScale: 160,
-  /** The sea to the south: where the coast begins and how deep the seabed drops. */
-  coastStart: 170,
-  coastEnd: 330,
-  seaDepth: 30,
-  waterLevel: -1.4,
-  /** Snow above this height, bare rock on slopes steeper than this (0 flat, 1 vertical). */
-  snowLine: 120,
-  rockSlope: 0.55,
-  /** Trees only grow below this height and on gentle enough slopes. */
+export const SCENERY = {
+  /** Trees only grow below this height and on gentle enough slopes (0 flat, 1 vertical). */
   treeLine: 85,
   treeMaxSlope: 0.45,
-  /** How far out trees and rocks are scattered. */
-  sceneryRadius: 520,
-  /** Grass blades only inside the fence, never within this distance of cover. */
+  /** Leaf colours are multiplied by this (the vertex colours darken them). */
+  leafBrightness: 1.35,
+  /** Grass is planted in a circle around the camera and re-planted after moving this far. */
+  grassRadius: 45,
+  grassReplant: 15,
+  grassMaxSlope: 0.4,
+  /** No grass within this distance of cover. */
   grassCoverGap: 0.6,
   grassHeight: 0.28,
   /** Wind on grass: sway (metres at the tip) and speed. */
   windSway: 0.08,
   windSpeed: 1.6,
-  /** Logs in the boundary palisade: spacing and radius (metres). */
-  palisadeSpacing: 0.42,
-  palisadeRadius: 0.2,
-  /** Backdrop houses on the hills. */
-  houses: 12,
-  houseDistance: [95, 260],
+  /** Roads are laid as ribbons sampled this often (metres), lifted this far above the ground. */
+  roadStep: 3,
+  roadLift: 0.06,
+  /** Town paving sits this far above the ground so it never flickers into it. */
+  pavingLift: 0.03,
+  /** How many metres one copy of the paving texture covers. */
+  pavingTile: 6,
+  /** Ripple drift on water (texture repeats per second) and ripple tile size (metres). */
+  waterFlow: 0.012,
+  waterTile: 24,
+  /** The sea reaches this far from the island's centre. */
+  seaSize: 6000,
 } as const;
 
-/** The sun and sky (docs/02-art-direction.md: sunlit, slightly warm). Angles in degrees. */
-export const SKY = {
-  sunElevation: 38,
-  sunAzimuth: 205,
-  turbidity: 5,
-  rayleigh: 1.4,
-  mieCoefficient: 0.004,
-  mieDirectionalG: 0.82,
-  exposure: 0.8,
-  sunIntensity: 2.6,
-  sunColour: 0xfff0dc,
-  /** Fill light from the sky and ground, on top of the image-based light. */
-  hemisphereIntensity: 0.45,
-  /** The sky shader renders far brighter than 1, so its reflected light is scaled well down. */
-  environmentIntensity: 0.22,
-  /** Distance haze, matched to the horizon colour. */
-  fogColour: 0xc4d0d8,
-  fogDensity: 0.0021,
+/** Sky shader constants shared by every island (the per-island sky is in src/maps.ts). */
+export const SKY_SHADER = { mieCoefficient: 0.004, mieDirectionalG: 0.82, sunDistance: 220 } as const;
+
+/** Falling snow, ash or blowing dust: a box of particles that travels with the camera. */
+export const WEATHER = {
+  /** Half-width and height of the box (metres). */
+  reach: 40,
+  height: 30,
+  snow: { colour: 0xffffff, size: 0.16, fall: 1.6, drift: 0.6, opacity: 0.9 },
+  ash: { colour: 0x6b6460, size: 0.12, fall: 0.9, drift: 0.8, opacity: 0.8 },
+  dust: { colour: 0xd8b98a, size: 0.1, fall: -0.1, drift: 5, opacity: 0.5 },
 } as const;
+
+/** The lobby's stage (browser only). Distances in metres. */
+export const LOBBY = {
+  /** How long the intro image shows before the lobby (seconds). */
+  introSeconds: 3,
+  background: 0x07040a,
+  fogNear: 9,
+  fogFar: 34,
+  fov: 34,
+  /** The camera, a little to the right so the info panel on the left doesn't cover anyone. */
+  cameraX: -1.3,
+  cameraHeight: 1.9,
+  cameraDistance: 8.2,
+  lookHeight: 1.15,
+  /** The fighters stand round a turntable of this radius; the chosen one at the front. */
+  ringRadius: 4.6,
+  /** How quickly the turntable swings round (share per second). */
+  turnSpeed: 5,
+  platformRadius: 0.95,
+  floorSize: 80,
+  gridCell: 2,
+  sparks: 260,
+  sparkHeight: 7,
+  bloomStrength: 0.7,
+  bloomRadius: 0.45,
+  bloomThreshold: 0.72,
+  /** Glow of the floor grid, and the room's fill light. */
+  gridGlow: 0.3,
+  ambient: 1.1,
+  /** Island thumbnails, in pixels. */
+  thumbnailSize: 112,
+} as const;
+
+/** The zone wall's height (metres): taller than every tower, so it is never hidden. */
+export const ZONE_WALL_HEIGHT = 400;
 
 // ---------------------------------------------------------------------------------------------
 // Human body (view only). The model has no skeleton, so the game builds one when it loads.

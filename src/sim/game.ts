@@ -1,9 +1,10 @@
 import { Vector2, Vector3 } from "three";
 import { CHARACTERS, type CharacterDef } from "../characters";
 import * as C from "../config";
-import { generateArena, pushCircleOutOfBox, type ArenaLayout, type BoxSpec } from "./arena";
+import { pushCircleOutOfBox, type BoxSpec } from "./boxes";
 import { Fighter } from "./fighter";
 import { segmentHit, type HitZone } from "./hitboxes";
+import { groundHeight, isPlayable, type IslandLayout } from "./island";
 import type { Physics, StaticHandle } from "./physics";
 import { createRng, pick, type Rng } from "./rng";
 import { Zone } from "./zone";
@@ -48,11 +49,13 @@ export type GameEvent =
  */
 export type MatchPhase = "battle" | "over";
 
-const BOT_NAMES = ["Orrin", "Tamsin", "Juno", "Bram", "Ilka", "Dax", "Mireille", "Ostap", "Wren", "Sefa"];
+const BOT_NAMES = [
+  "Orrin", "Tamsin", "Juno", "Bram", "Ilka", "Dax", "Mireille", "Ostap", "Wren", "Sefa", "Corvin", "Lysa",
+  "Teodor", "Anouk", "Riven", "Halla", "Pim", "Zarek", "Noor", "Quill", "Ember", "Soren", "Vada", "Kito",
+];
 
 /** The match: every rule of the game lives here, with no input, rendering or DOM code. */
 export class Game {
-  readonly arena: ArenaLayout;
   readonly zone: Zone;
   readonly fighters: Fighter[] = [];
   readonly player: Fighter;
@@ -66,11 +69,11 @@ export class Game {
   private readonly rng: Rng;
   private nextId = 1;
 
-  constructor(playerDef: CharacterDef, readonly seed: number, readonly physics: Physics) {
+  constructor(playerDef: CharacterDef, readonly seed: number, readonly physics: Physics, readonly island: IslandLayout) {
     this.rng = createRng(seed);
-    this.arena = generateArena(this.rng);
-    for (const box of this.arena.boxes) physics.addBox(box);
-    this.zone = new Zone(this.rng);
+    physics.setGround(island.ground);
+    physics.addStaticBoxes(island.boxes);
+    this.zone = new Zone(this.rng, island.zoneRadius, (x, z) => isPlayable(island, x, z));
 
     const names = [...BOT_NAMES];
     const roster: { def: CharacterDef; name: string; isPlayer: boolean }[] = [
@@ -80,14 +83,13 @@ export class Game {
       const name = names.splice(Math.floor(this.rng() * names.length), 1)[0] ?? `Bot ${i + 1}`;
       roster.push({ def: pick(this.rng, CHARACTERS), name, isPlayer: false });
     }
+    const spawns = this.spawnPoints(roster.length);
     roster.forEach((entry, index) => {
-      // Spread everyone around a circle, so nobody spawns next to an enemy.
-      const angle = (index / roster.length) * Math.PI * 2 + this.rng() * 0.3;
-      const spot = this.openPoint(this.rng, C.SPAWN_SCATTER, Math.cos(angle) * C.SPAWN_RING, Math.sin(angle) * C.SPAWN_RING);
+      const spot = spawns[index]!;
       const fighter = new Fighter(index, entry.def, entry.name, entry.isPlayer, physics.addFighter(spot));
       fighter.position.copy(spot);
       fighter.previousPosition.copy(spot);
-      fighter.yaw = Math.atan2(-spot.x, -spot.z); // face the centre
+      fighter.yaw = Math.atan2(-spot.x, -spot.z); // face the middle of the island
       fighter.previousYaw = fighter.yaw;
       this.fighters.push(fighter);
     });
@@ -124,18 +126,47 @@ export class Game {
     return this.fighters.length - after;
   }
 
-  /** A random spot within `maxRadius` of a centre where a fighter fits without touching cover. */
-  openPoint(rng: Rng, maxRadius: number, centerX = 0, centerZ = 0): Vector3 {
-    const limit = this.arena.halfSize - 2;
+  /**
+   * A random spot within `maxRadius` of a centre where a fighter can stand on dry ground
+   * without touching anything solid, or null if none turned up.
+   */
+  openPoint(rng: Rng, maxRadius: number, centerX = 0, centerZ = 0): Vector3 | null {
     for (let attempt = 0; attempt < 50; attempt++) {
       const angle = rng() * Math.PI * 2;
       const dist = Math.sqrt(rng()) * maxRadius;
       const x = centerX + Math.cos(angle) * dist;
       const z = centerZ + Math.sin(angle) * dist;
-      if (Math.abs(x) > limit || Math.abs(z) > limit) continue;
-      if (!this.physics.isSolid({ x, y: C.FIGHTER_HEIGHT / 2, z }, C.FIGHTER_RADIUS)) return new Vector3(x, 0, z);
+      const point = this.standingPoint(x, z);
+      if (point) return point;
     }
-    return new Vector3(centerX, 0, centerZ);
+    return null;
+  }
+
+  /** The ground at (x, z) if a fighter fits there on dry land, else null. */
+  private standingPoint(x: number, z: number): Vector3 | null {
+    if (!isPlayable(this.island, x, z)) return null;
+    const y = groundHeight(this.island.ground, x, z);
+    if (y < C.ISLAND.waterLevel + 0.2) return null;
+    if (this.physics.isSolid({ x, y: y + C.FIGHTER_HEIGHT / 2 + 0.1, z }, C.FIGHTER_RADIUS)) return null;
+    return new Vector3(x, y + 0.05, z);
+  }
+
+  /** Spawns spread over the island, at least ISLAND.spawnGap apart (less if they don't fit). */
+  private spawnPoints(count: number): Vector3[] {
+    const points: Vector3[] = [];
+    const reach = this.island.zoneRadius * 0.85;
+    let gap: number = C.ISLAND.spawnGap;
+    let misses = 0;
+    while (points.length < count) {
+      const point = this.openPoint(this.rng, reach);
+      if (point && points.every((p) => Math.hypot(p.x - point.x, p.z - point.z) >= gap)) {
+        points.push(point);
+        continue;
+      }
+      if (++misses % 100 === 0) gap *= 0.7;
+      if (misses > 5000) points.push(new Vector3(0, groundHeight(this.island.ground, 0, 0) + 0.05, 0));
+    }
+    return points;
   }
 
   step(dt: number): void {
@@ -225,6 +256,8 @@ export class Game {
     if (!this.zone.contains(fighter.position.x, fighter.position.z)) {
       this.damage(fighter, this.zone.damagePerSecond * dt, null, "the zone");
     }
+    // A safety net: nobody should get past the edge wall, but if they do, the sea takes them.
+    if (fighter.position.y < C.ISLAND.waterLevel - C.ISLAND.fallOut) this.damage(fighter, fighter.health, null, "the sea");
   }
 
   /** Fighters are solid to each other: overlapping pairs push apart as part of the move. */
@@ -342,12 +375,17 @@ export class Game {
 
   private raiseWard(fighter: Fighter, forward: Vector2): void {
     // The wall's long side runs across the aim direction.
+    const x = fighter.position.x + forward.x * C.WALL_DISTANCE;
+    const z = fighter.position.z + forward.y * C.WALL_DISTANCE;
     const spec: BoxSpec = {
-      x: fighter.position.x + forward.x * C.WALL_DISTANCE,
-      z: fighter.position.z + forward.y * C.WALL_DISTANCE,
+      x,
+      z,
+      // Rises from a little below the fighter's feet, so it meets sloping ground with no gap.
+      y: fighter.position.y - C.WALL_SINK_DEPTH,
+      tilt: 0,
       halfWidth: C.WALL_HALF_LENGTH,
       halfDepth: C.WALL_HALF_THICKNESS,
-      height: C.WALL_HEIGHT,
+      height: C.WALL_HEIGHT + C.WALL_SINK_DEPTH,
       angle: fighter.yaw,
       kind: "ward",
       variant: 0,

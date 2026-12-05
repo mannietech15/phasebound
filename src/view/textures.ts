@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import type { BoxSpec } from "../sim/arena";
 import { between, pick, type Rng } from "../sim/rng";
 
 /**
@@ -51,59 +50,6 @@ function speckle(ctx: CanvasRenderingContext2D, rng: Rng, size: number, count: n
     ctx.fillRect(rng() * size, rng() * size, s, s);
   }
   ctx.globalAlpha = 1;
-}
-
-/**
- * The arena floor as one painted image: meadow grass, worn dirt paths between the corners
- * and the middle, and trampled earth around every piece of cover, where fights happen.
- */
-export function arenaGroundTexture(rng: Rng, size: number, halfSize: number, boxes: readonly BoxSpec[]): THREE.CanvasTexture {
-  const { canvas: element, ctx } = canvas(size);
-  const toPx = (metres: number): number => ((metres + halfSize) / (halfSize * 2)) * size;
-  const perMetre = size / (halfSize * 2);
-  ctx.fillStyle = "#6f7f45";
-  ctx.fillRect(0, 0, size, size);
-  blotches(ctx, rng, size, 900, ["#5d6e38", "#7e8c4d", "#687a3f", "#8a8a52", "#55673a"], [perMetre * 1, perMetre * 6], [0.25, 0.6]);
-  blotches(ctx, rng, size, 160, ["#8d7a52", "#7a6a48"], [perMetre * 1, perMetre * 3], [0.15, 0.35]);
-
-  // Paths: soft-edged strokes of dirt, drawn wide and blurred, then narrower and sharper.
-  const dirt = ["#8c7350", "#7d6646", "#97805a"];
-  const path = (points: [number, number][], width: number): void => {
-    for (const [blur, scale, alpha] of [[perMetre * 1.5, 1.6, 0.5], [perMetre * 0.4, 1, 0.85]] as const) {
-      ctx.filter = `blur(${blur}px)`;
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = pick(rng, dirt);
-      ctx.lineWidth = width * perMetre * scale;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.beginPath();
-      points.forEach(([x, z], i) => (i === 0 ? ctx.moveTo(toPx(x), toPx(z)) : ctx.lineTo(toPx(x), toPx(z))));
-      ctx.stroke();
-    }
-    ctx.filter = "none";
-    ctx.globalAlpha = 1;
-  };
-  const wobble = (): number => between(rng, -8, 8);
-  for (const [cx, cz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-    const far = halfSize * 0.95;
-    path([[cx * far, cz * far], [cx * far * 0.55 + wobble(), cz * far * 0.5 + wobble()], [cx * 6, cz * 4], [0, 0]], 2.4);
-  }
-  path([[-halfSize, wobble()], [-halfSize * 0.4, wobble()], [halfSize * 0.3, wobble()], [halfSize, wobble()]], 1.8);
-
-  // Trampled earth around cover.
-  for (const box of boxes) {
-    if (box.kind === "fence") continue;
-    const r = (Math.max(box.halfWidth, box.halfDepth) + 1.5) * perMetre;
-    const x = toPx(box.x);
-    const y = toPx(box.z);
-    const gradient = ctx.createRadialGradient(x, y, r * 0.3, x, y, r);
-    gradient.addColorStop(0, "rgba(124, 104, 72, 0.75)");
-    gradient.addColorStop(1, "rgba(124, 104, 72, 0)");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  speckle(ctx, rng, size, size * 40, ["#3e4a26", "#9a9a66", "#6b5a3e", "#4f5e30"]);
-  return finish(element, false);
 }
 
 /** A small repeating grass-and-earth texture for the land outside the arena. */

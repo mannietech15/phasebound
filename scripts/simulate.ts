@@ -11,12 +11,15 @@
 import { availableParallelism } from "node:os";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { CHARACTERS } from "../src/characters";
+import { MAPS } from "../src/maps";
+import { initNavigation } from "../src/nav/navigator";
 import { initPhysics } from "../src/sim/physics";
-import { playMatch, TIME_LIMIT } from "./play-match";
+import { mapForSeed, playMatch, TIME_LIMIT } from "./play-match";
 
 /** What one match reports back. Plain data, so it can cross between threads. */
 interface MatchSummary {
   seed: number;
+  map: string;
   /** The winner's fighter name, or null for a draw. */
   winner: string | null;
   /** True if the match was still going at the time limit: a bug, since the zone closes fully. */
@@ -45,12 +48,13 @@ function isSummaries(value: unknown): value is MatchSummary[] {
 
 async function runRange({ from, to }: Range): Promise<MatchSummary[]> {
   await initPhysics();
+  await initNavigation();
   const summaries: MatchSummary[] = [];
   for (let seed = from; seed <= to; seed++) {
     const { game, hits, headshots } = playMatch(CHARACTERS[seed % CHARACTERS.length]!, seed);
     const winner = game.aliveCount === 1 ? game.fighters.find((f) => f.alive)?.def.name ?? null : null;
     summaries.push({
-      seed, winner, hits, headshots, time: game.time,
+      seed, map: mapForSeed(seed).name, winner, hits, headshots, time: game.time,
       timedOut: game.aliveCount > 1 && game.time >= TIME_LIMIT,
       picks: game.fighters.map((f) => f.def.name),
       causes: game.kills.map((k) => k.cause),
@@ -84,6 +88,13 @@ function report(matches: number, summaries: MatchSummary[], seconds: number): vo
     const w = wins.get(def.name) ?? 0;
     const p = picks.get(def.name) ?? 0;
     console.log(`  ${def.name.padEnd(5)} ${String(w).padStart(4)} / ${String(p).padStart(4)}  ${((100 * w) / p).toFixed(1)}%`);
+  }
+  console.log("\nAverage match length per island:");
+  for (const def of MAPS) {
+    const on = summaries.filter((s) => s.map === def.name);
+    if (on.length === 0) continue;
+    const average = on.reduce((sum, s) => sum + s.time, 0) / on.length;
+    console.log(`  ${def.name.padEnd(16)} ${average.toFixed(0)} s over ${on.length} matches`);
   }
   console.log("\nEliminations by cause:");
   for (const [cause, count] of [...causes].sort((a, b) => b[1] - a[1])) console.log(`  ${cause.padEnd(12)} ${count}`);

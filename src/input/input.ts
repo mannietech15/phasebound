@@ -6,6 +6,8 @@ export class Input {
   private jumpPressed = false;
   private dx = 0;
   private dy = 0;
+  /** Off in the lobby, so clicking the stage picks a fighter instead of grabbing the mouse. */
+  active = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener("keydown", (e) => {
@@ -23,7 +25,7 @@ export class Input {
       this.mouseDown = false;
     });
     canvas.addEventListener("mousedown", (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || !this.active) return;
       if (!this.locked) void canvas.requestPointerLock();
       else this.mouseDown = true;
     });
@@ -45,8 +47,12 @@ export class Input {
     return this.keys.has(code);
   }
 
+  /**
+   * The left button, or F held down. F is there for laptops: many touchpads ignore clicks
+   * while a key is held ("disable while typing"), which stops you shooting while you run.
+   */
   get shooting(): boolean {
-    return this.mouseDown && this.locked;
+    return (this.mouseDown || this.keys.has("KeyF")) && this.locked;
   }
 
   /** True once per Q press. */

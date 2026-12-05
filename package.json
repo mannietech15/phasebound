@@ -1,23 +1,26 @@
 {
-  "name": "ember-arena",
+  "name": "phasebound",
   "version": "0.1.0",
-  "description": "An original browser battle royale where every fighter has one elemental power.",
+  "description": "PhaseBound: an original browser battle royale where every fighter has one elemental power.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run build-navmesh && tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "sim": "vite build --ssr scripts/simulate.ts --outDir .sim --emptyOutDir --logLevel warn && node .sim/simulate.js",
-    "test": "vitest run",
-    "build-character": "vite build --ssr scripts/build-character.ts --outDir .sim --emptyOutDir --logLevel warn && node .sim/build-character.js"
+    "test": "vitest run --testTimeout=30000",
+    "build-character": "vite build --ssr scripts/build-character.ts --outDir .sim --emptyOutDir --logLevel warn && node .sim/build-character.js",
+    "build-navmesh": "vite build --ssr scripts/build-navmesh.ts --outDir .sim --emptyOutDir --logLevel warn && node .sim/build-navmesh.js"
   },
   "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
+    "@recast-navigation/core": "0.44.0",
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@recast-navigation/generators": "0.44.0",
     "@types/three": "0.187.0",
     "typescript": "5.9.3",
     "vite": "8.4.1",

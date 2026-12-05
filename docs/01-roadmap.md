@@ -141,13 +141,24 @@ The fence became a 2.2 m palisade so a jump can't clear it. Bots don't jump yet.
 
 ## P3 · Island greybox
 
-**A first landscape is already in (December 2026), around today's arena:** a sky with
-image-based light, terrain with hills, snow-capped mountains to the north, east and west and a
-coast to the south, a painted arena floor with paths and worn ground around cover, textured
-crates and stone walls, a log palisade, watchtowers, farmhouses on the hills, instanced trees,
-rocks and wind-blown grass. All of it is view-only (the rules still play on the flat arena),
-painted in code with no downloaded files. Medium preset, measured: about 200 draw calls and
-1.4M triangles including the shadow pass. The island below replaces it.
+**Progress (December 2026): six playable islands replace the flat arena.** The owner asked for
+six islands instead of one ([D3](06-decisions.md#d3-island-size-and-player-count)). Built so far:
+- `src/sim/island.ts` makes each island from `src/maps.ts`: noise coastline, hills, mesas,
+  volcano peaks, lagoons or a frozen lake, flattened towns on a street grid or scattered,
+  roads between towns, and cover (cars, containers, crates, stone walls).
+- `src/sim/buildings.ts`: enterable buildings in 11 styles, from glass towers to cabins, with
+  doors, open windows, floors, two-lane stairs and reachable flat roofs. Physics and the view
+  read the same boxes.
+- Bot navigation with Recast ([D6](06-decisions.md#d6-bot-navigation)): bots path through doors,
+  up stairs and onto roofs, and sometimes climb on purpose.
+- 20 fighters, spawned spread out on dry land; the zone shrinks towards points on land.
+- The view: per-island sky, light, fog and weather (snow, ash, dust), sea or lava, paved towns,
+  road ribbons, merged building meshes, instanced cars, trees, rocks and camera-following
+  grass. Medium preset, measured in headless Chrome: 90 to 200 draw calls and 0.9M to 1.6M
+  triangles including the shadow pass, depending on the island.
+- A 3D lobby (fighters on a turntable, island picker) and the PhaseBound intro.
+
+Still to do for the exit list: the owner playtest, and the benchmark path on a real laptop.
 
 **Deliverables** ([08-the-island.md](08-the-island.md))
 - The whole island of Solenne as greybox: terrain, coast, roads, the river, every district,

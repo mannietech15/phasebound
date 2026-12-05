@@ -11,7 +11,7 @@ recommendation; change the **Status** line to record the answer.
 | D3 | Island size and player count | P3 | Decided: 750 m, 20 fighters |
 | D4 | Large source files | P2 | Open |
 | D5 | CI and unit tests | P0 | Approved: CI + Vitest |
-| D6 | Bot navigation | P3 | Open |
+| D6 | Bot navigation | P3 | Approved: Recast navigation meshes |
 | D7 | Weapons and loot | P2 (weapons), P6 (loot) | Weapons decided; loot open |
 | D8 | Mobile | P7 (or earlier) | Open |
 | D9 | Parachute timing | P1 | Decided: opens on leaving the ship |
@@ -68,6 +68,14 @@ Medium preset can't hold 60 fps.
 buildings players can enter. Larger than recommended, so streaming and the Low preset need
 extra care; measure in P3 and cut detail (not size) if Medium can't hold 60 fps.
 
+**Six islands (December 2026):** the owner asked for six islands to choose from in the lobby
+instead of the single island Solenne: a skyscraper city, an improved version of the green
+landscape, and four more. They live in `src/maps.ts`: Neon Verge (city at dusk), Greenhollow
+(meadows, farms, a ruined fort), Saltglass (desert mesas), Frostmere (frozen lake, polar
+stations), Cinder Isle (a volcano in a sea of lava) and Tidebreak Atoll (a lagoon ring). Each
+is about 750 m across with 20 fighters. Each layout is fixed, so its navigation mesh can be
+built ahead of time; the match seed only changes spawns, the zone and the bots.
+
 ## D4 · Large source files
 
 | Option | For | Against |
@@ -96,7 +104,16 @@ config. That's a new dev dependency; its version will be checked when it's added
 
 **Recommendation:** evaluate a Recast port in P3 and fall back to grid A* if it doesn't run in
 the Node sim.
-**Status:** Open
+
+**Decision (December 2026):** the owner approved Recast. We use `@recast-navigation/core` (runtime)
+and `@recast-navigation/generators` (build time only), version 0.44.0, MIT, pinned exactly. Its
+WebAssembly is embedded in the package, so it runs in the browser and in the Node sim alike.
+`npm run build-navmesh` builds one tiled navigation mesh per island from the same triangles the
+physics uses (0.2 m cells, so doors and stair lanes stay open) and saves it to
+`public/assets/navmesh/`. The files are generated and git-ignored; CI and `npm run build` make them,
+and skip islands whose fingerprint hasn't changed. Bots path through doors, up stairs and onto
+roofs; without a mesh they fall back to walking straight.
+**Status:** Approved
 
 ## D7 · Weapons and loot
 

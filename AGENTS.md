@@ -1,4 +1,4 @@
-# AGENTS.md: ember-arena
+# AGENTS.md: PhaseBound
 
 Entry point for every AI coding tool working in this repo. Read it fully before doing anything.
 
@@ -20,27 +20,29 @@ This is a **browser game**, not a web app. It overrides the parent `Mannie Tech/
    music from Free Fire, Naruto or any other title, even renamed. Invent our own.
 2. **No downloaded assets without a licence that allows it.** Today every mesh is built in code.
    Any model, texture or sound added later needs its source and licence written in `ASSETS.md`.
-3. **Every tuning number lives in `src/config.ts` or `src/characters.ts`.** No magic numbers in
-   the game logic.
-4. **Game rules stay out of rendering and input.** Code in `src/sim/` and `src/bots/` never
+3. **Every tuning number lives in `src/config.ts` or `src/characters.ts`**, and every island's
+   shape, towns, colours and sky in `src/maps.ts`. No magic numbers in the game logic.
+4. **Game rules stay out of rendering and input.** Code in `src/sim/`, `src/bots/` and `src/nav/` never
    touches the DOM and never creates meshes (three.js maths types like `Vector3` are fine), so
    `npm run sim` and the tests play whole matches in Node. Drawing lives in `src/view/`.
    The rules step at a fixed 60 Hz (`SIM_STEP`); never pass a frame time into `game.step()`.
 5. **Balance changes are measured.** After changing a fighter, a power or the bots, run
-   `npm run sim -- 300` and report the win rates. A fair fighter wins about 1 in 8 (12.5%).
+   `npm run sim -- 300` and report the win rates. A match has 20 fighters, so a fair
+   fighter wins about 1 in 20 (5%).
 
 ## 2. Checks to run before every commit
 
 ```bash
 npm run typecheck   # strict TypeScript, no `any`
+npm run build-navmesh  # bot navigation meshes (generated, git-ignored; skips islands that are up to date)
 npm test            # unit tests on the rules (Vitest, real physics, nothing mocked)
 npm run build       # production build
-npm run sim -- 300  # 300 bot-only matches in parallel: all must end, win rates near 12.5%
+npm run sim -- 300  # 300 bot-only matches in parallel: all must end, win rates near 5%
 ```
 
 Look at visual changes: `npm run build && npx vite preview`, then open
-`/?demo=kael&seed=5&skip=30` (a bot plays, 30 s skipped; add `&debug=1` for fps, draw calls
-and triangles) or take a headless Chrome screenshot with
+`/?demo=kael&map=verge&seed=5&skip=30` (a bot plays, 30 s skipped; add `&debug=1` for fps,
+draw calls and triangles) or take a headless Chrome screenshot with
 `--use-angle=swiftshader --enable-unsafe-swiftshader`. CI (`.github/workflows/ci.yml`) runs the
 same checks on every push. A bug fix comes with a test that fails without the fix.
 
