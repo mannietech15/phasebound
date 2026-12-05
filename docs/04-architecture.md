@@ -107,15 +107,51 @@ The animations are made to match these boxes closely.
   the upper body points where the fighter aims.
 - Far-away fighters update animation less often and use a lower-detail mesh (LOD).
 
+## Match phases
+
+The flow in [07-match-flow.md](07-match-flow.md) is a state machine **inside the rules**, so the
+sim and a future server run it too:
+
+```ts
+type MatchPhase =
+  | { kind: "lobby"; countdown: number }
+  | { kind: "flight"; elapsed: number; path: FlightPath }
+  | { kind: "battle" }          // starts at the drop; fighters may still be in the air
+  | { kind: "over" };
+
+type AirState = "aboard" | "freefall" | "parachute" | "grounded";   // per fighter
+```
+
+- `Game.damage()` checks one function, `canBeHurt(fighter)`: true only in `battle` and only
+  when the fighter's `AirState` is `grounded`. One rule in one place means the "nobody is hurt in
+  the air" promise can't break in one corner of the code.
+- In the lobby and flight, fighters stand in the ship's own small physics space, which moves
+  with the ship. At the drop each fighter is moved into the island's physics world at the
+  ship's current position, with its speed.
+- Freefall and parachute are movement modes in `sim/movement.ts`, with the same `Controls` as on
+  the ground.
+
 ## The map
 
-- Authored in Blender and exported as glTF. The map is split into: the terrain (heightmap
-  image), **visual** chunks (one `.glb` per 100 m × 100 m cell, loaded and shown by distance),
-  **instances** (JSON lists of tree, rock and prop placements), and **collision** (simple shapes,
-  one file).
-- The sim loads only `collision` and the spawn and loot data. It never touches textures or
-  meshes.
-- Bot navigation uses a navigation mesh baked from the collision data ([D6](06-decisions.md#d6-bot-navigation)).
+- Authored in Blender and exported as glTF. The map is split into:
+  - **terrain** (heightmap image + splat map)
+  - **far view**: one light mesh of the whole island with tower impostors, always loaded.
+    That's what you see from the dropship.
+  - **visual chunks**: one `.glb` per 100 m × 100 m cell, loaded and shown by distance
+  - **interiors**: separate files per building (or tower floor), loaded only when you're
+    near or inside that building
+  - **instances**: JSON lists of tree, rock and prop placements
+  - **collision**: simple shapes for the whole island, one file
+- The sim loads only `collision`, spawn and loot data, and the navigation mesh. It never
+  touches textures or meshes.
+- **Streaming during the drop:** while you glide, the game predicts where you'll land from your
+  position, speed and descent rate, and loads that area's chunks and interiors first. The
+  glide (about 28 s) is effectively a loading screen you play through.
+- **Interiors aren't drawn from outside:** each building's interior is only drawn when the
+  camera is inside it or can see in through an open door or window nearby. Simple portal
+  checks handle this, so a downtown street doesn't pay for every room in every tower.
+- Bot navigation uses a navigation mesh baked from the collision data
+  ([D6](06-decisions.md#d6-bot-navigation)), with extra links for elevators, ziplines and ladders.
 
 ## Rendering
 
@@ -133,5 +169,6 @@ The animations are made to match these boxes closely.
 | Unit tests on rules ([D5](06-decisions.md#d5-ci-and-unit-tests)) | Movement distances, hitboxes, zone, damage | From P0 |
 | Determinism test | Same seed twice = identical result | From P0 |
 | Navigation test in sim | Bots reach every area of the map | From P3 |
+| Drop tests | Nobody is hurt before landing; landings spread across districts | From P4 |
 | Screenshot script (headless Chrome) | Scenes still render, for review | Every visual change |
 | Benchmark path (`?bench=1`) | Budgets in 02 are met | Every phase exit |

@@ -58,17 +58,19 @@ and prints each fighter's win rate. With 8 fighters, a fair one wins about 12.5%
 
 ## What's next
 
-The plan to grow this into a full third-person battle royale (human characters, a real town
-map, modern movement) lives in [`docs/`](docs/00-vision.md):
+The plan to grow this into a full third-person battle royale (an alien dropship lobby and drop,
+human characters with weapons, a skyscraper island, modern movement) lives in [`docs/`](docs/00-vision.md):
 
 | Doc | About |
 | --- | --- |
 | [00-vision](docs/00-vision.md) | Where the game is going and the quality bar |
-| [01-roadmap](docs/01-roadmap.md) | Phases P0 to P7 and how each is checked |
+| [01-roadmap](docs/01-roadmap.md) | Phases P0 to P8 and how each is checked |
 | [02-art-direction](docs/02-art-direction.md) | Characters, world, lighting, performance budgets |
 | [03-movement-and-controls](docs/03-movement-and-controls.md) | Controls, speeds, camera, shooting feel |
 | [04-architecture](docs/04-architecture.md) | How the code changes to support it |
 | [05-asset-pipeline](docs/05-asset-pipeline.md) | Where assets come from and licence rules |
 | [06-decisions](docs/06-decisions.md) | Open choices waiting for approval |
+| [07-match-flow](docs/07-match-flow.md) | The dropship lobby, the flight, the drop and the parachute |
+| [08-the-island](docs/08-the-island.md) | Solenne: the island, its districts and skyscrapers |
 
 Every third-party asset is listed in [`ASSETS.md`](ASSETS.md).

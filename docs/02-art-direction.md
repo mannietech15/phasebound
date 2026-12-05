@@ -16,7 +16,8 @@ These win over realism every time.
 1. The world is low in saturation: dusty greens, warm greys, sand and brick.
 2. Fighters carry saturated accent colours (their element colour) on their shoulders, arms
    and back, so they stand out against any background.
-3. Elemental powers are the brightest things on screen, and only powers glow.
+3. Only elemental powers and alien tech (the dropship, the wreck, the crystals) glow, and
+   powers are always the brightest.
 4. The zone edge is a colour nothing else in the world uses.
 5. Interiors are lit well enough to see a fighter inside a doorway from outside.
 
@@ -45,28 +46,55 @@ These win over realism every time.
 ### Animation list (P2)
 
 Idle, aim idle · walk and run in 8 directions · sprint · crouch idle and walk in 8 directions ·
-prone idle and crawl · jump start, air, land · slide · vault · fire (upper-body layer) ·
-reload · weapon swap · hit reaction (front, back, sides) · death (2 variants) · knocked down
-(if added later) · each power's own move (dash pose, wall slam, nova burst) · menu idle and
+prone idle and crawl · jump start, air, land · slide · vault · fire per weapon type
+(upper-body layer) · reload per weapon type · weapon swap · hit reaction (front, back, sides)
+· death (2 variants) · **freefall (neutral, dive, steer left/right) · parachute open, glide,
+brake, turn · landing** · zipline hang · climbing a ladder · each power's own move (dash
+pose, wall slam, nova burst) · lobby idles (lean, stretch, check weapon) · menu idle and
 victory pose per fighter.
+
+## Weapons
+
+- **Grounded human weapons with a touch of the island's alien tech:** realistic shapes and
+  mechanics, with small ember-glow parts (a sight, a cell in the stock) that tie them to the
+  world. Original designs. No real manufacturer names or copies of real or game guns.
+- **Families:** sidearm, SMG, rifle, shotgun, marksman rifle. Final names get picked later
+  and checked like other names (see 08).
+- **Budget per weapon:** 3k to 6k triangles, one 1024² texture set, held in the right hand
+  bone with a left-hand grip point for two-handed weapons.
+- **Readability:** each family has a clearly different silhouette and firing sound, so you
+  know what's shooting at you without seeing it.
+
+## The dropship (the *Cindral*)
+
+Spec and gameplay in [07-match-flow.md](07-match-flow.md#the-dropship-the-cindral). For the look:
+
+- Dark ceramic hull plates, glowing ember seams, three floating rings that glow brighter
+  under thrust. It should look like nothing human built it.
+- The inside is warm and dim, lit mainly by the seams, the holo-table and daylight
+  through the glass floor. That's the contrast to the bright island below.
+- It's the most "special" asset in the game, so it gets extra texture budget (2× a
+  building), because every match starts inside it.
 
 ## The world
 
-**Setting:** an abandoned valley town in a dry, warm climate. It is invented, not based on any
-game's map.
+Everything about the island (story, districts, roads, what you can enter) is in
+[08-the-island.md](08-the-island.md). The art rules for building it:
 
-| Area | What's there | Why it plays well |
-| --- | --- | --- |
-| Town centre | Two-storey houses, a shop row, a small square, a water tower | Close fights, many floors, many windows |
-| Highway | A road through the valley, a petrol station, wrecked cars | Long sight lines, cover as you cross |
-| Farm | A barn, silos, fields of tall crops | Crops hide you but stop nothing |
-| Quarry | Rock terraces, a crane, cabins | Fights at different heights |
-| Radio hill | A mast and a bunker on the highest point | A landmark you can see from anywhere |
-| Woods | Dense trees and rocks between the areas | Moving between areas under cover |
+**Building kit:** a 3 m floor height (4 m for tower lobbies) and a 1 m grid for every wall,
+floor, door, window, stair and roof piece. Houses and low buildings are assembled from the kit
+in Blender, so 10+ building types come from about 60 pieces. Door width is 1.2 m and corridor
+width at least 1.6 m, to fit the camera.
 
-**Building kit:** a 3 m floor height and a 1 m grid for every wall, floor, door, window, stair
-and roof piece. Houses are assembled from the kit in Blender, so 6 to 10 house types come from
-about 40 pieces. Door width is 1.2 m and corridor width at least 1.6 m, to fit the camera.
+**Skyscrapers:**
+- Each tower has a strong, unique silhouette, so it works as a landmark from the air and
+  from the ground.
+- The exterior is a modular facade (glass, stone, concrete bands) on a simple core.
+- Windows of floors you can't enter use **interior mapping**: a shader that fakes a room
+  behind each window (walls, floor, furniture cards) from a small set of room textures.
+  Rooms vary per window, so the tower looks inhabited (or abandoned) from outside.
+- Enterable floors are real geometry, loaded only when you are close (see 04).
+- Far away, towers become simple impostors (low-poly shells with baked textures).
 
 **Ground:** a heightmap terrain with up to 4 painted layers (grass, dirt, asphalt, rock),
 blended with a splat map. Roads are separate meshes laid over the terrain with decals for
@@ -105,6 +133,11 @@ from the last four years.
 | Download | Budget |
 | --- | --- |
 | First load to the menu | 15 MB or less |
-| Full match assets | 60 MB or less, loaded while in the menu |
+| The dropship and the island's far view | 40 MB or less, loaded while in the menu |
+| District detail | Streamed during flight and glide, 80 MB or less for the whole island |
+
+**The hardest frame is the drop:** at 260 m you can see the whole island at once. The
+benchmark path therefore starts in the dropship, falls, glides into downtown and lands. If
+the drop holds the budget, the rest of the match will too.
 
 If a change breaks a budget, it doesn't merge until something else is cut.

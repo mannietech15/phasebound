@@ -17,11 +17,14 @@ gets tuned by playing. None of them is final.
 | Z | Prone | Press again to stand |
 | Space | Jump | Vaults instead when facing low cover |
 | Q | Elemental power | Unchanged |
-| R | Reload | From P5 |
-| 1, 2, scroll | Switch weapon | From P5 |
-| F | Interact | Doors, loot |
+| R | Reload | From P2 |
+| 1, 2, scroll | Switch weapon | From P2 |
+| F | Interact | Doors, elevator buttons, ziplines, loot (P6) |
 | Alt | Swap shoulder | Camera moves to the other side |
 | Tab | Map | From P3 |
+
+In the air the same keys change meaning: W dives, S brakes, A/D steer (spec in
+[07-match-flow.md](07-match-flow.md#3--drop)).
 | Esc | Pause menu, free the mouse | Single player pauses; online won't |
 
 All keys can be rebound in settings and are stored in `localStorage`.
@@ -53,6 +56,19 @@ Nyra 0.95), so the character identity stays.
 - **Stairs and slopes:** step up to 0.35 m automatically, walk slopes up to 45°.
 - **Coyote time:** a jump still works for 0.1 s after walking off an edge. Inputs pressed up to
   0.1 s early are remembered (input buffering). Both make controls feel fair.
+
+## Getting around the city
+
+- **Doors:** open with F, or by walking into them while sprinting. They swing both ways and
+  block bullets while closed. An open door is a sound cue to anyone nearby.
+- **Elevators:** a call button with F. The car travels at 6 m/s between its stops (lobby,
+  featured floor, roof) with doors that close for 1 s first. You can be shot through the open
+  doors, so elevators are fast but risky. Stairs are always there as the safe option.
+- **Ziplines:** press F near the top anchor. You slide at 16 m/s, can look and shoot with the
+  sidearm only, and can drop off at any time with Space. Taking damage doesn't knock you off.
+- **Ladders:** walk into one to climb at 3 m/s. You can't shoot while climbing.
+- **Falling:** jumping off a 3-storey roof costs health (above 4 m). Falling more than 25 m
+  without a parachute is lethal. Parachutes are only for the drop.
 
 ## Camera
 
@@ -98,3 +114,6 @@ Played by the owner on the test course, each must be true:
 - [ ] The camera never goes inside a wall, even backed into a corner.
 - [ ] Aim down sights → shoot → release feels snappy.
 - [ ] At 30 fps the movement distances are the same as at 60 fps.
+- [ ] Freefall and gliding are easy to steer onto a 10 m × 10 m rooftop on the first try.
+- [ ] Riding a zipline and dropping off it feels smooth.
+- [ ] Elevator rides never trap you or push you through the floor.

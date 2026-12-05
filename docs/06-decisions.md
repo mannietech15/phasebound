@@ -8,12 +8,14 @@ recommendation; change the **Status** line to record the answer.
 | --- | --- | --- | --- |
 | D1 | Physics engine | P0 | Open |
 | D2 | Character and animation source | P2 | Open |
-| D3 | Map size and player count | P3 | Open |
+| D3 | Island size and player count | P3 | Open |
 | D4 | Large source files | P2 | Open |
 | D5 | CI and unit tests | P0 | Open |
 | D6 | Bot navigation | P3 | Open |
-| D7 | Weapons and loot | P5 | Open |
-| D8 | Mobile | P6 (or earlier) | Open |
+| D7 | Weapons and loot | P2 (weapons), P6 (loot) | Weapons decided; loot open |
+| D8 | Mobile | P7 (or earlier) | Open |
+| D9 | Parachute timing | P1 | Assumed; confirm |
+| D10 | Fighter roster size | P2 | Open |
 
 ---
 
@@ -47,15 +49,18 @@ terms are confirmed to allow shipping the files in a web game.
 later if the game takes off.
 **Status:** Open
 
-## D3 · Map size and player count
+## D3 · Island size and player count
+
+The island design in [08-the-island.md](08-the-island.md) assumes about 500 m × 500 m.
 
 | Option | Fighters | Match length | For | Against |
 | --- | --- | --- | --- | --- |
-| 250 m × 250 m | 12 | 5 to 7 min | Fast to build, light to run | Feels small |
-| **400 m × 400 m** | 16 to 20 | 8 to 12 min | Room for town, farm, quarry, hill | More art, more bots to simulate |
+| 350 m × 350 m (fewer districts) | 12 | 6 to 8 min | Faster to build, lighter to run | Drops crowd together; loses districts |
+| **500 m × 500 m** | 20 | 10 to 14 min | Room for every district, the drop spreads people out | More art; 20 animated bots to simulate |
 | 1 km × 1 km | 40+ | 15+ min | Big BR feel | Too much art and too heavy for a browser now |
 
-**Recommendation:** 400 m × 400 m with 16 fighters, raised later if performance allows.
+**Recommendation:** 500 m × 500 m with 20 fighters. Measure in P3 and drop to 16 if the
+Medium preset can't hold 60 fps.
 **Status:** Open
 
 ## D4 · Large source files
@@ -90,14 +95,31 @@ the Node sim.
 
 ## D7 · Weapons and loot
 
-**Question:** keep one gun for everyone, or add looting and weapon types?
-**Recommendation:** add them in P5 (original weapon types, no real-world brand names). It is
-what makes a battle royale replayable.
-**Status:** Open
+**Weapons: decided by the owner (yes).** Five original weapon families held by realistic
+characters, arriving in P2 (see [02](02-art-direction.md#weapons)).
+**Still open: loot.** Recommendation: ground loot in buildings in P6, with better loot in
+riskier places. Until then everyone gets a sidearm plus one random weapon.
+**Status:** Weapons decided; loot open
 
 ## D8 · Mobile
 
 **Question:** is phone play a priority?
-**Recommendation:** keep P6 after P5, but test the Low preset on a phone at every phase exit
+**Recommendation:** keep P7 after P6, but test the Low preset on a phone at every phase exit
 so it never becomes impossible.
+**Status:** Open
+
+## D9 · Parachute timing
+
+**The brief:** "instant deploy of parachute … after 3 sec".
+**Assumed:** 3 s of freefall after the drop, then the parachute opens by itself, with no
+button ([07](07-match-flow.md#3--drop)).
+**Alternative:** the parachute opens the moment you leave the ship (freefall 0 s). It's one
+config number either way.
+**Status:** Assumed; owner to confirm
+
+## D10 · Fighter roster size
+
+**Question:** a 20-fighter match with only 3 fighters means each one appears about 7 times.
+**Recommendation:** keep 3 for P2 to prove the pipeline, then grow to 6 (three new elements,
+designed from scratch) before P5. One shared skeleton keeps each new fighter cheap.
 **Status:** Open

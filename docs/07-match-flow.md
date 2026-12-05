@@ -1,0 +1,129 @@
+# 07 · Match flow: the dropship, the lobby and the drop
+
+Every match starts the same way. You stand inside an alien dropship with the other
+fighters, it carries you over the island, the floor opens, and everyone falls. This doc
+defines that sequence exactly. Every number is a starting value in config.
+
+```
+ LOBBY ──────▶ FLIGHT ──────▶ DROP ──────────────────────────────▶ BATTLE ─────▶ OVER
+ inside the     ship crosses    floor gates open                     zone timer     last one
+ docked ship,   the island,     ├ freefall 3 s (steer, dive)          already        standing
+ nobody can     8 s countdown   ├ parachute opens by itself           running
+ be hurt                        └ glide down, land, weapon up
+```
+
+## The dropship: the *Cindral*
+
+An alien craft, not a human aeroplane. **It is our own design.**
+
+- **Shape:** a long, smooth hull like a seed pod, about 70 m from nose to tail. Dark
+  ceramic plates with glowing ember-coloured seams between them. It has no wings and no
+  jets. Three floating rings around the rear hull spin slowly and glow brighter when it
+  accelerates.
+- **Sound:** a deep, steady hum that rises in pitch when the rings spin up. There's no
+  engine roar.
+- **Inside:** one long hall (the lobby, about 40 m × 14 m), with a ribbed ceiling that
+  curves up into a skylight. Down the middle runs a **glass floor strip** that shows the
+  sea, and later the island, far below. The glass strip is made of **drop gates**: hexagon
+  plates that open like an iris when the drop starts. At the front, a **holo-table**
+  shows a 3D model of the island, the flight path and the first zone.
+- **Lore hook:** the island's crater holds the wreck of a ship of the same kind, crashed
+  long ago. Its leaking core is where the elemental powers come from (see
+  [08-the-island.md](08-the-island.md)). So the dropship is also a clue to the world's
+  story.
+
+## 1 · Lobby (inside the docked ship)
+
+The ship hovers, docked, above the sea off the island's coast.
+
+| Rule | Value / behaviour |
+| --- | --- |
+| Duration | Until the countdown ends (30 s). In single player a **Ready** button skips it |
+| Who is there | Every fighter in the match. In single player those are the bots, walking in and taking places. Online they'll be real players |
+| Damage | **Off.** Nobody can hurt anybody. Bullets pass through fighters, powers make their effects but do no damage and no knockback |
+| What you can do | Walk, sprint, jump, crouch, slide, use your power, look at the holo-table, shoot the practice holo-targets along the walls (they show damage numbers) |
+| Fighter choice | Done in the menu before the lobby (the lobby shows who you are) |
+| HUD | Countdown, the number of fighters aboard, a hint ("Find your feet. The drop is coming") |
+
+**Why a lobby that you can walk around in:** it teaches the controls without a tutorial,
+lets you try your power safely, and builds anticipation. You can see who you'll be
+fighting before anyone can shoot.
+
+## 2 · Flight (the ship crosses the island)
+
+| Rule | Value / behaviour |
+| --- | --- |
+| Start | The countdown ends, the dock lights go out, the rings spin up and the ship pulls away |
+| Flight path | A straight line across the island at a random angle (seeded), so drops land somewhere new each match. Shown on the holo-table and the map |
+| Altitude | 260 m, higher than the tallest tower (about 180 m) |
+| Speed | 35 m/s |
+| Time to drop | **8 s** after the ship starts moving. A big countdown is shown |
+| Damage | Still off |
+| What you see | The island scrolling by under the glass floor and through the skylight |
+
+## 3 · Drop
+
+At 8 s the drop gates open and **every fighter falls at the same moment**. The gates are
+spread along the hall, so fighters fall from slightly different spots, but the real
+spread comes from steering.
+
+### Freefall (3 s)
+
+| Rule | Value |
+| --- | --- |
+| Length | **3 s**, then the parachute opens on its own *(assumption: see the note below)* |
+| Steering | WASD steers horizontally up to 18 m/s. The mouse looks around |
+| Dive | Hold W to dive: fall faster (up to 55 m/s) and steer less |
+| Camera | Pulls back to 6 m, FOV +10°, wind streaks at the screen edges |
+| Weapons and powers | Off |
+
+### Parachute (glide down)
+
+| Rule | Value |
+| --- | --- |
+| Deploys | Automatically when freefall ends: a 0.5 s opening animation with a jolt |
+| Look | A wing-shaped canopy in the fighter's element colour, with glowing seams like the ship |
+| Descent | 7 m/s normal, 10 m/s holding W (dive), 5 m/s holding S (brake) |
+| Glide speed | Up to 14 m/s horizontally, steered with A/D (turn) and W/S |
+| Range | About 200 m of altitude ÷ 7 m/s ≈ 28 s of gliding, ≈ 400 m reach. Anywhere on half the island from the flight path |
+| Landing spots | Anywhere: streets, fields, **rooftops of towers**, balconies |
+| Hitting a wall | Bounce off gently and keep descending. No damage, no tangling |
+| Weapons and powers | Off while gliding |
+| Landing | Canopy folds away into the backpack, a 0.4 s landing animation, weapon drawn. Damage turns **on** for you |
+
+**Assumption to confirm:** the brief said "instant deploy of parachute … after 3 sec". This
+doc reads it as *3 seconds of freefall, then the parachute opens by itself without a
+button*. If you meant the parachute opens the moment you leave the ship, change the
+freefall length to 0 in config. Nothing else changes.
+
+### Fairness rules during the drop
+
+- Nobody can be hurt until they land. You can't be shot while you're still in the air.
+- Someone who lands first can shoot someone who has landed too, not someone still in the air.
+- The zone's first timer starts at the drop, not at landing.
+
+## 4 · Battle
+
+Normal rules ([03-movement-and-controls.md](03-movement-and-controls.md)). Every fighter
+lands with a sidearm. Better weapons are found in buildings (P6).
+
+## 5 · Over
+
+As now: last one standing, or you're eliminated. Later: a slow-motion final kill, a
+victory pose on the spot, then the results screen.
+
+## Bots in the flow
+
+- **Lobby:** they walk in, wander, use their power on the practice targets, and look at the
+  holo-table, so the cabin feels alive.
+- **Drop:** each bot picks a landing spot weighted by district, loot value and distance from
+  the flight path. Different bots like different districts, so they spread out instead of
+  piling into one place.
+- **Freefall and glide:** they steer toward their spot using the same controls and limits as you.
+
+## In the sim
+
+`npm run sim` plays the whole flow, minus the lobby: flight, drop, freefall, glide,
+landing, battle. The drop decides where fights start, so it has to be part of balance
+testing. Extra sim output: average landing spread, and the share of fighters landing in
+each district.
