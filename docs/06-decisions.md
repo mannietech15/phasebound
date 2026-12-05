@@ -47,7 +47,10 @@ terms are confirmed to allow shipping the files in a web game.
 
 **Recommendation:** a CC0 base body with our own outfits, plus CC0 animations. Commission
 later if the game takes off.
-**Status:** Open
+**Status:** In progress. The owner generated Kael with Autodesk Flow Studio (Wonder 3D, free
+plan). Whether its terms allow shipping the model in a public repo and a public game is not
+confirmed yet, so the model stays out of git until it is. Animations: still open (CC0 packs
+are the plan).
 
 ## D3 · Island size and player count
 

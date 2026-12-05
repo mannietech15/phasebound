@@ -106,6 +106,18 @@ movement that is already right.
   until loot arrives in P6.
 - Powers keep working, each with its own animation.
 
+**Started early (December 2026):** the first human body is in the game.
+- Kael was generated with Autodesk Flow Studio (Wonder 3D, Text to 3D) and is prepared by
+  `npm run build-character -- kael`: PNG textures to JPEG, 7.05 MB down to 1.66 MB.
+- The model came without a skeleton (rigging costs more credits than the free plan has), so
+  `src/view/body-model.ts` rigs it on load: 17 bones at joints measured on the T-pose, skin
+  weights by distance to each bone. A procedural rifle hold and run cycle drive it.
+- Nyra and Vex share Kael's body with the suit recoloured in the shader, until they have
+  their own models.
+- **Still to do here:** a real rig and animation clips (Blender + CC0 animations), the triangle
+  budget (the model is 39,925, the budget 15k to 25k, with no Low-preset LOD yet), and
+  committing the model, which waits on its licence (see `ASSETS.md`).
+
 **Exit**
 - [ ] No foot sliding visible at normal camera distance in any direction.
 - [ ] 8 animated, armed fighters on screen at once stay inside the performance budget.

@@ -2,3 +2,7 @@ node_modules/
 dist/
 .env
 .sim/
+# Large source art stays out of git until decision D4 (docs/06-decisions.md) is made
+assets-src/
+# Character models wait here until their licence is confirmed (see ASSETS.md)
+public/assets/characters/

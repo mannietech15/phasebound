@@ -14,7 +14,8 @@ npm run dev
 ```
 
 Other commands: `npm test` (unit tests), `npm run sim -- 300` (300 bot matches),
-`npm run build` (production build).
+`npm run build` (production build), `npm run build-character -- kael` (prepares
+`assets-src/characters/kael.glb` for the game; needs `ffmpeg`).
 
 Open the address it prints (usually http://localhost:5173), pick a fighter and click **Drop in**.
 

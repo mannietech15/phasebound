@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "sim": "vite build --ssr scripts/simulate.ts --outDir .sim --emptyOutDir --logLevel warn && node .sim/simulate.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build-character": "vite build --ssr scripts/build-character.ts --outDir .sim --emptyOutDir --logLevel warn && node .sim/build-character.js"
   },
   "license": "UNLICENSED",
   "type": "module",

@@ -9,6 +9,7 @@ import type { Physics } from "./sim/physics";
 import { createRng } from "./sim/rng";
 import { Hud } from "./ui/hud";
 import { DebugOverlay } from "./view/debug-overlay";
+import { type BodyModel, loadBodyModel } from "./view/body-model";
 import { GameView } from "./view/game-view";
 import { chooseQuality, qualityNames, saveQuality } from "./view/quality";
 
@@ -51,6 +52,8 @@ let cameraPitch: number = CAMERA.startPitch;
 let accumulator = 0;
 /** Set once the physics engine has loaded (it's a separate download, see boot()). */
 let createPhysics: (() => Physics) | null = null;
+/** Human body models by name. A fighter whose model is missing is drawn with simple shapes. */
+const bodies = new Map<string, BodyModel>();
 
 function startMatch(): void {
   if (!createPhysics) return;
@@ -72,7 +75,7 @@ function startMatch(): void {
   const skip = demoId ? Math.min(Number(params.get("skip")) || 0, DEMO_MAX_SKIP) : 0;
   for (let t = 0; t < skip && !current.isOver; t += SIM_STEP) stepOnce(current);
   // Created after the skip, so the skipped seconds don't leave a pile of sparks and flashes.
-  view = new GameView(current, quality);
+  view = new GameView(current, quality, bodies);
   if (!demoId) void canvas.requestPointerLock();
 }
 
@@ -201,6 +204,11 @@ async function boot(): Promise<void> {
     const physics = await import("./sim/physics");
     await physics.initPhysics();
     createPhysics = () => new physics.RapierPhysics();
+    hud.showLoading("Loading the fighters…");
+    for (const name of new Set(CHARACTERS.map((def) => def.model))) {
+      const model = await loadBodyModel(name);
+      if (model) bodies.set(name, model);
+    }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     hud.showLoading(`The physics engine couldn't start, so the game can't run in this browser (${reason}).`);

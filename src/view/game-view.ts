@@ -3,6 +3,7 @@ import { NOVA_RADIUS } from "../config";
 import type { Game, GameEvent } from "../sim/game";
 import { ArenaView } from "./arena-view";
 import { dashGhost, hitSpark, novaRing, type Effect } from "./effects";
+import type { BodyModel } from "./body-model";
 import { FighterView } from "./fighter-view";
 import type { QualityPreset } from "./quality";
 import { ZoneView } from "./zone-view";
@@ -21,11 +22,11 @@ export class GameView {
   private readonly bulletGeometry = new THREE.SphereGeometry(0.09, 6, 4);
   private readonly bulletMaterials = new Map<number, THREE.MeshBasicMaterial>();
 
-  constructor(private readonly game: Game, quality: QualityPreset) {
+  constructor(private readonly game: Game, quality: QualityPreset, bodies: ReadonlyMap<string, BodyModel>) {
     this.arena = new ArenaView(this.scene, game.arena, game.seed, quality);
     this.zone = new ZoneView(this.scene, game.zone);
     this.fighters = game.fighters.map((fighter) => {
-      const view = new FighterView(fighter);
+      const view = new FighterView(fighter, bodies.get(fighter.def.model) ?? null);
       this.scene.add(view.group);
       this.bulletMaterials.set(fighter.id, new THREE.MeshBasicMaterial({ color: fighter.def.accent }));
       return view;
@@ -35,7 +36,7 @@ export class GameView {
 
   /** What the player's crosshair ray can land on: cover, the ground, and living enemies. */
   aimTargets(): THREE.Object3D[] {
-    const enemies = this.fighters.filter((v) => !v.fighter.isPlayer && v.fighter.alive).map((v) => v.group);
+    const enemies = this.fighters.filter((v) => !v.fighter.isPlayer && v.fighter.alive).map((v) => v.aimProxy);
     return [...this.arena.solidMeshes, ...enemies];
   }
 
@@ -115,7 +116,7 @@ export class GameView {
 function disposeObject(root: THREE.Object3D): void {
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
-    object.geometry.dispose();
+    if (object.userData.sharedGeometry !== true) object.geometry.dispose();
     const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) material.dispose();
   });

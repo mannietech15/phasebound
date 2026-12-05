@@ -173,3 +173,83 @@ export const QUALITY = {
   medium: { label: "Medium", maxPixelRatio: 1.5, renderScale: 1, antialias: true, shadowMapSize: 1024, trees: 90 },
   high: { label: "High", maxPixelRatio: 2, renderScale: 1, antialias: true, shadowMapSize: 2048, trees: 140 },
 } as const;
+
+// ---------------------------------------------------------------------------------------------
+// Human body (view only). The model has no skeleton, so the game builds one when it loads.
+// Joint positions were measured on the T-posed mesh: metres, feet at y = 0, facing +z, the
+// character's left side towards +x (right-side joints are the mirror image).
+// ---------------------------------------------------------------------------------------------
+
+export type Point3 = readonly [number, number, number];
+
+export const BODY_RIG = {
+  hips: [0, 0.95, -0.02],
+  spine: [0, 1.15, -0.01],
+  chest: [0, 1.35, 0],
+  neck: [0, 1.58, -0.02],
+  head: [0, 1.68, 0],
+  headTop: [0, 1.9, 0],
+  shoulder: [0.17, 1.52, -0.05],
+  elbow: [0.44, 1.52, -0.05],
+  wrist: [0.68, 1.52, -0.05],
+  fingertip: [0.9, 1.52, -0.05],
+  hip: [0.11, 0.9, -0.02],
+  knee: [0.23, 0.5, -0.04],
+  ankle: [0.33, 0.1, -0.05],
+  toe: [0.38, 0, 0.1],
+} as const satisfies Record<string, Point3>;
+
+/** Where each body part's skin starts, so an arm vertex can't be pulled by a leg bone. */
+export const BODY_REGIONS = {
+  /** Below this height a vertex belongs to a leg (or blends with the hips up to `legBlendTop`). */
+  legTop: 0.88,
+  legBlendTop: 1.0,
+  /** Further out than this and above `armBottom`: an arm. Between it and `shoulderInner`: shoulder. */
+  armInner: 0.21,
+  shoulderInner: 0.12,
+  armBottom: 1.38,
+  /** Above this, near the middle: neck and head. */
+  headBottom: 1.6,
+} as const;
+
+/** How sharply skin weights fall off with distance from a bone (higher = stiffer joints). */
+export const SKIN_FALLOFF = 4;
+
+/**
+ * Directions the arms point while holding the rifle, in the body's space (+z forward, +x the
+ * character's left). The right hand holds the grip, the left supports the barrel.
+ */
+export const RIFLE_POSE = {
+  rightUpperArm: [-0.25, -0.85, 0.45],
+  rightForearm: [0.25, 0.15, 1],
+  leftUpperArm: [0.15, -0.7, 0.7],
+  leftForearm: [-0.55, 0.05, 1],
+  /** The gun's centre, from the right hand, in body space. */
+  gunFromHand: [0.04, 0.03, 0.25],
+} as const satisfies Record<string, Point3>;
+
+/** The run cycle, played from how far the fighter actually moved. */
+export const RUN_CYCLE = {
+  /** Metres covered by one full cycle (two steps). */
+  strideLength: 2.2,
+  /** Leg swing forward and back at full speed (radians). */
+  legSwing: 0.65,
+  kneeBend: 1.1,
+  /** How far the hips dip at each step (metres). */
+  hipBob: 0.05,
+  /** Shoulders twist against the legs (radians). */
+  torsoTwist: 0.12,
+  /** How fast the cycle fades in and out when starting and stopping (per second). */
+  blendRate: 8,
+  /** Feet apart when standing, as a sideways tilt of each leg (radians). */
+  stance: 0.06,
+  /** Breathing while idle: chest rise (radians) and breaths per second. */
+  breath: 0.025,
+  breathRate: 0.35,
+} as const;
+
+/**
+ * The suit colour of fighters who don't have their own model yet. Pixels whose hue is near
+ * `fromHue` (Kael's teal) are shifted to the fighter's colour; skin and hair are left alone.
+ */
+export const SUIT_RECOLOUR = { fromHue: 175, hueWidth: 40, minSaturation: 0.18 } as const;
