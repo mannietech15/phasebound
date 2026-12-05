@@ -52,7 +52,7 @@ human characters arrive, and a loader with nothing to load would be untested cod
 - [x] Sim win rates near fair, match length within 10% of before (46 s → 47 s).
 - [x] Kael's dash can't pass through walls, even with 1/20 s steps (a test).
 - [x] The debug overlay shows real numbers in the browser.
-- [ ] CI is green on GitHub (checked after the push).
+- [x] CI is green on GitHub (first run: audit, typecheck, tests, build and sim all passed).
 
 **Things P0 found and fixed along the way**
 - Moving sideways and down in one physics call let fighters sink through the floor while
