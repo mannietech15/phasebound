@@ -58,7 +58,17 @@ and prints each fighter's win rate. With 8 fighters, a fair one wins about 12.5%
 
 ## What's next
 
-- A fourth fighter, and a second power for each (on E).
-- Sound effects and hit markers.
-- Phone controls.
-- Online multiplayer: a Node.js server that runs `game.ts` and sends state to players over WebSockets.
+The plan to grow this into a full third-person battle royale (human characters, a real town
+map, modern movement) lives in [`docs/`](docs/00-vision.md):
+
+| Doc | About |
+| --- | --- |
+| [00-vision](docs/00-vision.md) | Where the game is going and the quality bar |
+| [01-roadmap](docs/01-roadmap.md) | Phases P0 to P7 and how each is checked |
+| [02-art-direction](docs/02-art-direction.md) | Characters, world, lighting, performance budgets |
+| [03-movement-and-controls](docs/03-movement-and-controls.md) | Controls, speeds, camera, shooting feel |
+| [04-architecture](docs/04-architecture.md) | How the code changes to support it |
+| [05-asset-pipeline](docs/05-asset-pipeline.md) | Where assets come from and licence rules |
+| [06-decisions](docs/06-decisions.md) | Open choices waiting for approval |
+
+Every third-party asset is listed in [`ASSETS.md`](ASSETS.md).

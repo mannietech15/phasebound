@@ -39,6 +39,13 @@ Look at visual changes: `npm run build && npx vite preview`, then open
 `/?demo=kael&seed=5&skip=30` (a bot plays, 30 s skipped) or take a headless Chrome screenshot
 with `--use-angle=swiftshader --enable-unsafe-swiftshader`.
 
+## 2b. The plan
+
+The game is being grown in phases described in `docs/` (start at `docs/00-vision.md`).
+Before working on a phase, read `docs/01-roadmap.md` and the docs it links. Don't start
+work that depends on an `Open` row in `docs/06-decisions.md`; ask the owner first. Keep
+the performance budgets in `docs/02-art-direction.md`.
+
 ## 3. Code style
 
 - TypeScript strict. Explicit types on public functions. No `any`, no unchecked casts.
