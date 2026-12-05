@@ -33,11 +33,17 @@
       <div id="zone-warning" hidden>Outside the zone</div>
     </div>
 
-    <section id="menu" class="overlay">
+    <section id="loading" class="overlay">
+      <h1>Ember Arena</h1>
+      <p id="loading-status" class="lede" role="status">Loading…</p>
+    </section>
+
+    <section id="menu" class="overlay" hidden>
       <h1>Ember Arena</h1>
       <p class="lede">Eight fighters. One shrinking circle. Pick who you are.</p>
       <div id="roster"></div>
       <button id="play" type="button">Drop in</button>
+      <label class="setting">Graphics <select id="quality"></select></label>
       <p class="controls">
         <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move
         <span>Mouse</span> aim
@@ -55,6 +61,8 @@
         <button id="change" type="button" class="quiet">Change fighter</button>
       </div>
     </section>
+
+    <pre id="debug" hidden></pre>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

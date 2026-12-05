@@ -20,31 +20,47 @@ It's greybox at that point, but the whole loop works. P5 makes it beautiful.
 
 ---
 
-## P0 · Foundations (no visible change)
+## P0 · Foundations (no visible change) · **done**
 
 Why first: the current code is built for a flat arena with boxes. Towers with floors and
 stairs, jumping, falling from 260 m and real hitboxes need a 3D physics world and a steady
 simulation clock. Changing those under a game that already looks good would be much harder.
 
-**Deliverables**
-- Fixed-timestep simulation: rules always step at 60 Hz and rendering interpolates between
-  steps. ([04-architecture.md](04-architecture.md#fixed-timestep))
-- 3D physics behind a `Physics` interface, using Rapier if approved
-  ([D1](06-decisions.md#d1-physics-engine)). The flat arena is rebuilt on it, so gameplay is unchanged.
-- Match phases in the rules (lobby, flight, drop, battle, over), with damage switched by phase.
-  For now the old arena starts in battle.
-- Stance-based hitboxes (head, torso, legs), so headshots become possible.
-- Asset loading: a glTF loader, a manifest, and a loading screen with real progress.
-- Quality presets (Low, Medium, High) and a debug overlay with fps, draw calls and triangles
-  (`?debug=1`).
-- Move the remaining hard-coded numbers into config, as `AGENTS.md` rule 3 requires.
-- GitHub Actions CI running typecheck, build and the sim ([D5](06-decisions.md#d5-ci-and-unit-tests)).
+**Delivered**
+- [x] Fixed-timestep simulation: rules always step at 60 Hz (`SIM_STEP`) and the view draws
+  between the last two steps. ([04-architecture.md](04-architecture.md#fixed-timestep))
+- [x] Rules split from rendering: `src/sim/` and `src/bots/` create no meshes; everything drawn
+  lives in `src/view/`. The rules tell the view about hits, impacts and powers through events.
+- [x] 3D physics behind a `Physics` interface, using Rapier ([D1](06-decisions.md#d1-physics-engine)).
+  Moves are swept, so nothing passes through walls at any frame rate.
+- [x] Match phase in the rules (`battle`, `over`) and one `canBeHurt()` check for all damage.
+- [x] Hitboxes (head, torso, legs) and headshots at 1.75× damage. For now they fill the same
+  cylinder the old fighters used, so the game feels the same; P2 gives them human proportions.
+- [x] Loading screen while the physics engine downloads (a separate 1.7 MB file, so the page
+  appears first), with a clear message if it can't start.
+- [x] Quality presets (Low, Medium, High) in the menu and `?quality=`, and `?debug=1` showing
+  fps, worst frame, draw calls, triangles and memory.
+- [x] Every remaining hard-coded number moved into `src/config.ts`.
+- [x] Vitest unit tests on the rules, and GitHub Actions CI running audit, typecheck, tests,
+  build and the sim ([D5](06-decisions.md#d5-ci-and-unit-tests)).
+- [x] The sim runs one worker per CPU core and fails if any match never ends.
+
+**Moved to P2:** the glTF model loader and asset manifest. There is no model to load until the
+human characters arrive, and a loader with nothing to load would be untested code.
 
 **Exit**
-- [ ] Sim win rates are still near fair, and average match length is within 10% of before.
-- [ ] Kael's dash can no longer pass through walls at 20 fps (checked with a test).
-- [ ] The debug overlay shows real numbers in the browser.
-- [ ] CI is green on GitHub.
+- [x] Sim win rates near fair, match length within 10% of before (46 s → 47 s).
+- [x] Kael's dash can't pass through walls, even with 1/20 s steps (a test).
+- [x] The debug overlay shows real numbers in the browser.
+- [ ] CI is green on GitHub (checked after the push).
+
+**Things P0 found and fixed along the way**
+- Moving sideways and down in one physics call let fighters sink through the floor while
+  pushing into a wall, then get stuck. Moves are now split (a regression test covers it).
+- Rapier's snap-to-ground nearly doubles the cost of each move and does nothing on flat
+  ground, so it's off until P1 brings stairs and slopes.
+- The more accurate wall and bullet physics made Nyra stronger (15.6% over 1,000 matches).
+  Retuned: Nyra 130 → 120 health, Kael 85 → 90.
 
 ---
 
@@ -75,6 +91,8 @@ movement that is already right.
 ## P2 · Human characters and weapons
 
 **Deliverables** ([02-art-direction.md](02-art-direction.md#characters))
+- Asset loading: the glTF loader and a manifest of what to load, with real progress on the
+  loading screen (moved here from P0).
 - One shared humanoid skeleton. Every fighter uses it.
 - Kael, Nyra and Vex as distinct, realistic people, built from licensed or self-made parts
   ([D2](06-decisions.md#d2-character-and-animation-source)).

@@ -22,8 +22,10 @@ This is a **browser game**, not a web app. It overrides the parent `Mannie Tech/
    Any model, texture or sound added later needs its source and licence written in `ASSETS.md`.
 3. **Every tuning number lives in `src/config.ts` or `src/characters.ts`.** No magic numbers in
    the game logic.
-4. **Game rules stay out of rendering and input.** `game.ts`, `zone.ts`, `world.ts` and `bot.ts`
-   never touch the DOM, so `npm run sim` can play whole matches in Node.
+4. **Game rules stay out of rendering and input.** Code in `src/sim/` and `src/bots/` never
+   touches the DOM and never creates meshes (three.js maths types like `Vector3` are fine), so
+   `npm run sim` and the tests play whole matches in Node. Drawing lives in `src/view/`.
+   The rules step at a fixed 60 Hz (`SIM_STEP`); never pass a frame time into `game.step()`.
 5. **Balance changes are measured.** After changing a fighter, a power or the bots, run
    `npm run sim -- 300` and report the win rates. A fair fighter wins about 1 in 8 (12.5%).
 
@@ -31,13 +33,16 @@ This is a **browser game**, not a web app. It overrides the parent `Mannie Tech/
 
 ```bash
 npm run typecheck   # strict TypeScript, no `any`
+npm test            # unit tests on the rules (Vitest, real physics, nothing mocked)
 npm run build       # production build
-npm run sim -- 300  # 300 bot-only matches: all must end, and win rates near 12.5%
+npm run sim -- 300  # 300 bot-only matches in parallel: all must end, win rates near 12.5%
 ```
 
 Look at visual changes: `npm run build && npx vite preview`, then open
-`/?demo=kael&seed=5&skip=30` (a bot plays, 30 s skipped) or take a headless Chrome screenshot
-with `--use-angle=swiftshader --enable-unsafe-swiftshader`.
+`/?demo=kael&seed=5&skip=30` (a bot plays, 30 s skipped; add `&debug=1` for fps, draw calls
+and triangles) or take a headless Chrome screenshot with
+`--use-angle=swiftshader --enable-unsafe-swiftshader`. CI (`.github/workflows/ci.yml`) runs the
+same checks on every push. A bug fix comes with a test that fails without the fix.
 
 ## 2b. The plan
 

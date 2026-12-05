@@ -83,7 +83,9 @@ sim and a future server both depend on.
 ## Hitboxes
 
 Hitboxes are part of the rules and are computed from **stance and facing**, not from the
-animated skeleton:
+animated skeleton. Since P0 the game has head, torso and leg hitboxes stacked as upright
+cylinders matching the old fighter shape (`src/sim/hitboxes.ts`). The table below is the P2
+target, with human proportions:
 
 | Stance | Head | Torso | Legs |
 | --- | --- | --- | --- |

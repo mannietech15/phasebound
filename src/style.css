@@ -130,3 +130,20 @@ button.quiet { background: transparent !important; color: var(--bone) !important
   padding: 0.3rem 0.9rem; background: var(--ember-dark); color: var(--bone); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
 }
 #zone-warning[hidden] { display: none; }
+
+/* Settings and the debug overlay */
+.setting { display: flex; gap: 0.6rem; align-items: center; color: var(--bone-dim); }
+.setting select {
+  padding: 0.35rem 0.6rem;
+  border: 2px solid var(--bone-dim);
+  background: #251f1b;
+  color: var(--bone);
+  font: inherit;
+}
+.setting select:focus-visible { outline: 3px solid var(--ready); outline-offset: 2px; }
+#debug {
+  position: fixed; left: 8px; top: 8px; margin: 0; padding: 0.4rem 0.6rem;
+  background: var(--ink-soft); color: var(--bone); font: 12px/1.4 ui-monospace, monospace;
+  pointer-events: none; z-index: 10;
+}
+#debug[hidden] { display: none; }

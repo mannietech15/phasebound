@@ -1,5 +1,5 @@
-import { CHARACTERS, type CharacterDef } from "./characters";
-import type { Game, KillEvent } from "./game";
+import { CHARACTERS, type CharacterDef } from "../characters";
+import type { Game, KillEvent } from "../sim/game";
 
 function el<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -12,7 +12,17 @@ export class Hud {
   private readonly hud = el("hud");
   private readonly menu = el("menu");
   private readonly end = el("end");
+  private readonly loading = el("loading");
   private shownKills = 0;
+
+  /** The start-up screen, also used to explain why the game can't start. */
+  showLoading(message: string): void {
+    el("loading-status").textContent = message;
+    this.loading.hidden = false;
+    this.menu.hidden = true;
+    this.end.hidden = true;
+    this.hud.hidden = true;
+  }
 
   /** Builds the character cards and calls `onPick` when one is chosen. */
   buildRoster(selected: CharacterDef, onPick: (def: CharacterDef) => void): void {
@@ -48,12 +58,14 @@ export class Hud {
   }
 
   showMenu(): void {
+    this.loading.hidden = true;
     this.menu.hidden = false;
     this.end.hidden = true;
     this.hud.hidden = true;
   }
 
   startMatch(game: Game): void {
+    this.loading.hidden = true;
     this.menu.hidden = true;
     this.end.hidden = true;
     this.hud.hidden = false;

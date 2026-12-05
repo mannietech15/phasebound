@@ -7,17 +7,20 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "sim": "vite build --ssr scripts/simulate.ts --outDir .sim --emptyOutDir --logLevel warn && node .sim/simulate.js"
+    "sim": "vite build --ssr scripts/simulate.ts --outDir .sim --emptyOutDir --logLevel warn && node .sim/simulate.js",
+    "test": "vitest run"
   },
   "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
     "three": "0.187.0"
   },
   "devDependencies": {
     "@types/three": "0.187.0",
     "typescript": "5.9.3",
-    "vite": "8.4.1"
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
   },
   "private": true
 }

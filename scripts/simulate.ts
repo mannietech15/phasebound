@@ -4,51 +4,121 @@
  *
  *   npm run sim            # 200 matches
  *   npm run sim -- 1000    # more matches
+ *
+ * Matches don't depend on each other, so they run in parallel, one worker per CPU core.
+ * Results are combined in seed order, so the output is the same however the work is split.
  */
-/** Node's global, declared here so the game itself needs no Node types. */
-declare const process: { argv: string[] };
-
-import { BotBrain } from "../src/bot";
+import { availableParallelism } from "node:os";
+import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { CHARACTERS } from "../src/characters";
-import { Game } from "../src/game";
-import { createRng } from "../src/rng";
+import { initPhysics } from "../src/sim/physics";
+import { playMatch, TIME_LIMIT } from "./play-match";
 
-const matches = Number(process.argv[2]) || 200;
-const STEP = 1 / 60;
-const TIME_LIMIT = 300;
+/** What one match reports back. Plain data, so it can cross between threads. */
+interface MatchSummary {
+  seed: number;
+  /** The winner's fighter name, or null for a draw. */
+  winner: string | null;
+  /** True if the match was still going at the time limit: a bug, since the zone closes fully. */
+  timedOut: boolean;
+  picks: string[];
+  causes: string[];
+  time: number;
+  hits: number;
+  headshots: number;
+}
 
-const wins = new Map<string, number>();
-const picks = new Map<string, number>();
-const causes = new Map<string, number>();
-let totalTime = 0;
-let draws = 0;
+interface Range {
+  from: number;
+  to: number;
+}
 
-for (let seed = 1; seed <= matches; seed++) {
-  const playerDef = CHARACTERS[seed % CHARACTERS.length]!;
-  const game = new Game(playerDef, seed);
-  const rng = createRng(seed ^ 0x5eed);
-  const brains = game.fighters.map((f) => new BotBrain(f, rng));
-  // A match "ends" here only when one fighter is left: the player dying doesn't stop the sim.
-  while (game.aliveCount > 1 && game.time < TIME_LIMIT) {
-    brains.forEach((brain, i) => {
-      if (game.fighters[i]!.alive) brain.think(game, STEP);
+function isRange(value: unknown): value is Range {
+  return typeof value === "object" && value !== null
+    && "from" in value && typeof value.from === "number"
+    && "to" in value && typeof value.to === "number";
+}
+
+function isSummaries(value: unknown): value is MatchSummary[] {
+  return Array.isArray(value) && value.every((v) => typeof v === "object" && v !== null && "seed" in v);
+}
+
+async function runRange({ from, to }: Range): Promise<MatchSummary[]> {
+  await initPhysics();
+  const summaries: MatchSummary[] = [];
+  for (let seed = from; seed <= to; seed++) {
+    const { game, hits, headshots } = playMatch(CHARACTERS[seed % CHARACTERS.length]!, seed);
+    const winner = game.aliveCount === 1 ? game.fighters.find((f) => f.alive)?.def.name ?? null : null;
+    summaries.push({
+      seed, winner, hits, headshots, time: game.time,
+      timedOut: game.aliveCount > 1 && game.time >= TIME_LIMIT,
+      picks: game.fighters.map((f) => f.def.name),
+      causes: game.kills.map((k) => k.cause),
     });
-    game.step(STEP);
+    game.dispose();
   }
-  for (const f of game.fighters) picks.set(f.def.name, (picks.get(f.def.name) ?? 0) + 1);
-  for (const k of game.kills) causes.set(k.cause, (causes.get(k.cause) ?? 0) + 1);
-  const winner = game.fighters.find((f) => f.alive);
-  if (game.aliveCount === 1 && winner) wins.set(winner.def.name, (wins.get(winner.def.name) ?? 0) + 1);
-  else draws++; // the last fighters fell in the same frame
-  totalTime += game.time;
+  return summaries;
 }
 
-console.log(`${matches} matches, average length ${(totalTime / matches).toFixed(0)} s, draws ${draws}`);
-console.log("\nWin rate per fighter (wins / times picked):");
-for (const def of CHARACTERS) {
-  const w = wins.get(def.name) ?? 0;
-  const p = picks.get(def.name) ?? 0;
-  console.log(`  ${def.name.padEnd(5)} ${String(w).padStart(4)} / ${String(p).padStart(4)}  ${((100 * w) / p).toFixed(1)}%`);
+function report(matches: number, summaries: MatchSummary[], seconds: number): void {
+  const wins = new Map<string, number>();
+  const picks = new Map<string, number>();
+  const causes = new Map<string, number>();
+  let totalTime = 0;
+  let draws = 0;
+  let hits = 0;
+  let headshots = 0;
+  for (const s of summaries.sort((a, b) => a.seed - b.seed)) {
+    for (const name of s.picks) picks.set(name, (picks.get(name) ?? 0) + 1);
+    for (const cause of s.causes) causes.set(cause, (causes.get(cause) ?? 0) + 1);
+    if (s.winner) wins.set(s.winner, (wins.get(s.winner) ?? 0) + 1);
+    else draws++; // the last fighters fell in the same step
+    totalTime += s.time;
+    hits += s.hits;
+    headshots += s.headshots;
+  }
+  console.log(`${matches} matches, average length ${(totalTime / matches).toFixed(0)} s, draws ${draws}`);
+  console.log(`Simulated in ${seconds.toFixed(1)} s (${(totalTime / seconds).toFixed(0)}x real time)`);
+  console.log("\nWin rate per fighter (wins / times picked):");
+  for (const def of CHARACTERS) {
+    const w = wins.get(def.name) ?? 0;
+    const p = picks.get(def.name) ?? 0;
+    console.log(`  ${def.name.padEnd(5)} ${String(w).padStart(4)} / ${String(p).padStart(4)}  ${((100 * w) / p).toFixed(1)}%`);
+  }
+  console.log("\nEliminations by cause:");
+  for (const [cause, count] of [...causes].sort((a, b) => b[1] - a[1])) console.log(`  ${cause.padEnd(12)} ${count}`);
+  console.log(`\nShots that hit: ${hits}, headshots: ${headshots} (${((100 * headshots) / Math.max(hits, 1)).toFixed(1)}%)`);
+  const stuck = summaries.filter((s) => s.timedOut).map((s) => s.seed);
+  if (stuck.length > 0) {
+    console.log(`\nFAILED: ${stuck.length} matches never ended (seeds ${stuck.join(", ")})`);
+    process.exitCode = 1;
+  }
 }
-console.log("\nEliminations by cause:");
-for (const [cause, count] of [...causes].sort((a, b) => b[1] - a[1])) console.log(`  ${cause.padEnd(12)} ${count}`);
+
+async function main(): Promise<void> {
+  const matches = Number(process.argv[2]) || 200;
+  const workers = Math.max(1, Math.min(availableParallelism(), matches));
+  const started = performance.now();
+  const per = Math.ceil(matches / workers);
+  const jobs: Promise<MatchSummary[]>[] = [];
+  for (let from = 1; from <= matches; from += per) {
+    const range: Range = { from, to: Math.min(matches, from + per - 1) };
+    jobs.push(new Promise((resolve, reject) => {
+      const worker = new Worker(new URL(import.meta.url), { workerData: range });
+      worker.on("message", (value) => (isSummaries(value) ? resolve(value) : reject(new Error("Bad worker reply"))));
+      worker.on("error", reject);
+      worker.on("exit", (code) => {
+        if (code !== 0) reject(new Error(`Sim worker stopped with code ${code}`));
+      });
+    }));
+  }
+  const summaries = (await Promise.all(jobs)).flat();
+  report(matches, summaries, (performance.now() - started) / 1000);
+}
+
+if (isMainThread) {
+  await main();
+} else {
+  if (!isRange(workerData)) throw new Error("Sim worker started without a seed range");
+  parentPort?.postMessage(await runRange(workerData));
+}

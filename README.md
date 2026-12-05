@@ -13,6 +13,9 @@ npm install
 npm run dev
 ```
 
+Other commands: `npm test` (unit tests), `npm run sim -- 300` (300 bot matches),
+`npm run build` (production build).
+
 Open the address it prints (usually http://localhost:5173), pick a fighter and click **Drop in**.
 
 | Key | Action |
@@ -44,17 +47,21 @@ and prints each fighter's win rate. With 8 fighters, a fair one wins about 12.5%
 
 ## How the code is laid out
 
-| File | Job |
+| Path | Job |
 | --- | --- |
-| `src/config.ts` | Every tuning number: damage, speeds, zone timings |
+| `src/config.ts` | Every tuning number: damage, speeds, zone timings, bots, camera, quality presets |
 | `src/characters.ts` | The fighters and their powers |
-| `src/game.ts` | The rules: movement, shooting, powers, damage, kills |
-| `src/world.ts` | The arena, cover, and collision |
-| `src/zone.ts` | The shrinking safe zone |
-| `src/bot.ts` | The bot AI |
-| `src/fighter.ts` | One fighter's state and 3D model |
-| `src/main.ts`, `src/input.ts`, `src/hud.ts` | Camera, controls, and the on-screen HUD |
-| `scripts/simulate.ts` | Headless matches for testing and balancing |
+| `src/sim/` | **The rules**, no rendering: `game.ts` (match, shooting, powers, damage), `physics.ts` (collision, via Rapier), `arena.ts` (map layout), `zone.ts`, `fighter.ts`, `hitboxes.ts`, `rng.ts` |
+| `src/bots/` | The bot AI |
+| `src/view/` | Everything drawn with three.js: arena, fighters, zone, effects, quality presets, debug overlay |
+| `src/ui/`, `src/input/`, `src/main.ts` | HUD and menus, keyboard and mouse, and the game loop that ties it together |
+| `scripts/simulate.ts` | Headless matches for testing and balancing, one worker per CPU core |
+| `tests/` | Unit tests on the rules |
+
+The rules run at a fixed 60 steps per second and the view draws smoothly in between, so the
+game plays the same on a 30 Hz laptop and a 144 Hz monitor. Add `?debug=1` to the address to
+see fps, draw calls and triangles, and `?quality=low|medium|high` to pick the graphics preset
+(also in the menu).
 
 ## What's next
 

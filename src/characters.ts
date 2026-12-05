@@ -29,7 +29,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
     element: "Wind",
     color: 0x3f8f86,
     accent: 0xd8f3ee,
-    maxHealth: 85,
+    maxHealth: 90,
     speed: 9.5,
     power: {
       kind: "dash",
@@ -44,7 +44,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
     element: "Stone",
     color: 0x8a6a4a,
     accent: 0xe9d7b8,
-    maxHealth: 130,
+    maxHealth: 120,
     speed: 8,
     power: {
       kind: "wall",
