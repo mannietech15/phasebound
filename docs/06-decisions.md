@@ -6,15 +6,15 @@ recommendation; change the **Status** line to record the answer.
 
 | # | Decision | Needed by | Status |
 | --- | --- | --- | --- |
-| D1 | Physics engine | P0 | Open |
+| D1 | Physics engine | P0 | Approved: Rapier |
 | D2 | Character and animation source | P2 | Open |
 | D3 | Island size and player count | P3 | Open |
 | D4 | Large source files | P2 | Open |
-| D5 | CI and unit tests | P0 | Open |
+| D5 | CI and unit tests | P0 | Approved: CI + Vitest |
 | D6 | Bot navigation | P3 | Open |
 | D7 | Weapons and loot | P2 (weapons), P6 (loot) | Weapons decided; loot open |
 | D8 | Mobile | P7 (or earlier) | Open |
-| D9 | Parachute timing | P1 | Assumed; confirm |
+| D9 | Parachute timing | P1 | Decided: opens on leaving the ship |
 | D10 | Fighter roster size | P2 | Open |
 
 ---
@@ -30,7 +30,7 @@ recommendation; change the **Status** line to record the answer.
 | Keep 2D circles and boxes | Nothing to do | No floors, stairs, jumping or terrain: blocks the whole plan |
 
 **Recommendation:** Rapier, used only through our `Physics` interface.
-**Status:** Open
+**Status:** Approved by the owner
 
 ## D2 · Character and animation source
 
@@ -78,7 +78,7 @@ Medium preset can't hold 60 fps.
 **Question:** add GitHub Actions CI (typecheck, build, sim) and a unit test runner?
 **Recommendation:** Yes to CI (no new dependency). For unit tests, Vitest, which shares Vite's
 config. That's a new dev dependency; its version will be checked when it's added.
-**Status:** Open
+**Status:** Approved by the owner
 
 ## D6 · Bot navigation
 
@@ -111,11 +111,9 @@ so it never becomes impossible.
 ## D9 · Parachute timing
 
 **The brief:** "instant deploy of parachute … after 3 sec".
-**Assumed:** 3 s of freefall after the drop, then the parachute opens by itself, with no
-button ([07](07-match-flow.md#3--drop)).
-**Alternative:** the parachute opens the moment you leave the ship (freefall 0 s). It's one
-config number either way.
-**Status:** Assumed; owner to confirm
+**Decided by the owner:** the parachute opens the moment you leave the ship. No freefall
+stage, no button ([07](07-match-flow.md#3--drop)).
+**Status:** Decided
 
 ## D10 · Fighter roster size
 

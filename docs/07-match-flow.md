@@ -7,9 +7,9 @@ defines that sequence exactly. Every number is a starting value in config.
 ```
  LOBBY ──────▶ FLIGHT ──────▶ DROP ──────────────────────────────▶ BATTLE ─────▶ OVER
  inside the     ship crosses    floor gates open                     zone timer     last one
- docked ship,   the island,     ├ freefall 3 s (steer, dive)          already        standing
- nobody can     8 s countdown   ├ parachute opens by itself           running
- be hurt                        └ glide down, land, weapon up
+ docked ship,   the island,     ├ parachute opens at once             already        standing
+ nobody can     8 s countdown   ├ glide down, steer, dive or brake    running
+ be hurt                        └ land, weapon up
 ```
 
 ## The dropship: the *Cindral*
@@ -67,34 +67,23 @@ At 8 s the drop gates open and **every fighter falls at the same moment**. The g
 spread along the hall, so fighters fall from slightly different spots, but the real
 spread comes from steering.
 
-### Freefall (3 s)
-
-| Rule | Value |
-| --- | --- |
-| Length | **3 s**, then the parachute opens on its own *(assumption: see the note below)* |
-| Steering | WASD steers horizontally up to 18 m/s. The mouse looks around |
-| Dive | Hold W to dive: fall faster (up to 55 m/s) and steer less |
-| Camera | Pulls back to 6 m, FOV +10°, wind streaks at the screen edges |
-| Weapons and powers | Off |
-
 ### Parachute (glide down)
 
+**Decided by the owner (D9):** the parachute opens the moment you leave the ship. There's no
+freefall stage and no button to press.
+
 | Rule | Value |
 | --- | --- |
-| Deploys | Automatically when freefall ends: a 0.5 s opening animation with a jolt |
+| Deploys | The instant you drop through the gate: a 0.5 s opening animation with a jolt |
 | Look | A wing-shaped canopy in the fighter's element colour, with glowing seams like the ship |
-| Descent | 7 m/s normal, 10 m/s holding W (dive), 5 m/s holding S (brake) |
+| Descent | 9 m/s normal, 13 m/s holding W (dive), 6 m/s holding S (brake) |
 | Glide speed | Up to 14 m/s horizontally, steered with A/D (turn) and W/S |
-| Range | About 200 m of altitude ÷ 7 m/s ≈ 28 s of gliding, ≈ 400 m reach. Anywhere on half the island from the flight path |
+| Range | 260 m of altitude ÷ 9 m/s ≈ 29 s of gliding, ≈ 400 m reach. Anywhere on half the island from the flight path |
 | Landing spots | Anywhere: streets, fields, **rooftops of towers**, balconies |
 | Hitting a wall | Bounce off gently and keep descending. No damage, no tangling |
+| Camera | Pulls back to 6 m, FOV +10°, wind streaks at the screen edges |
 | Weapons and powers | Off while gliding |
 | Landing | Canopy folds away into the backpack, a 0.4 s landing animation, weapon drawn. Damage turns **on** for you |
-
-**Assumption to confirm:** the brief said "instant deploy of parachute … after 3 sec". This
-doc reads it as *3 seconds of freefall, then the parachute opens by itself without a
-button*. If you meant the parachute opens the moment you leave the ship, change the
-freefall length to 0 in config. Nothing else changes.
 
 ### Fairness rules during the drop
 
@@ -119,11 +108,11 @@ victory pose on the spot, then the results screen.
 - **Drop:** each bot picks a landing spot weighted by district, loot value and distance from
   the flight path. Different bots like different districts, so they spread out instead of
   piling into one place.
-- **Freefall and glide:** they steer toward their spot using the same controls and limits as you.
+- **Glide:** they steer toward their spot using the same controls and limits as you.
 
 ## In the sim
 
-`npm run sim` plays the whole flow, minus the lobby: flight, drop, freefall, glide,
+`npm run sim` plays the whole flow, minus the lobby: flight, drop, glide,
 landing, battle. The drop decides where fights start, so it has to be part of balance
 testing. Extra sim output: average landing spread, and the share of fighters landing in
 each district.

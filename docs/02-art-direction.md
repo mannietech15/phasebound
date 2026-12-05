@@ -48,7 +48,7 @@ These win over realism every time.
 Idle, aim idle · walk and run in 8 directions · sprint · crouch idle and walk in 8 directions ·
 prone idle and crawl · jump start, air, land · slide · vault · fire per weapon type
 (upper-body layer) · reload per weapon type · weapon swap · hit reaction (front, back, sides)
-· death (2 variants) · **freefall (neutral, dive, steer left/right) · parachute open, glide,
+· death (2 variants) · **falling · parachute open, glide,
 brake, turn · landing** · zipline hang · climbing a ladder · each power's own move (dash
 pose, wall slam, nova burst) · lobby idles (lean, stretch, check weapon) · menu idle and
 victory pose per fighter.

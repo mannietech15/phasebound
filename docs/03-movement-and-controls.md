@@ -114,6 +114,6 @@ Played by the owner on the test course, each must be true:
 - [ ] The camera never goes inside a wall, even backed into a corner.
 - [ ] Aim down sights → shoot → release feels snappy.
 - [ ] At 30 fps the movement distances are the same as at 60 fps.
-- [ ] Freefall and gliding are easy to steer onto a 10 m × 10 m rooftop on the first try.
+- [ ] Gliding is easy to steer onto a 10 m × 10 m rooftop on the first try.
 - [ ] Riding a zipline and dropping off it feels smooth.
 - [ ] Elevator rides never trap you or push you through the floor.

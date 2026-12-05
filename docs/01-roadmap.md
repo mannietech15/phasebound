@@ -55,7 +55,7 @@ movement that is already right.
 
 **Deliverables** (full spec in [03-movement-and-controls.md](03-movement-and-controls.md))
 - Acceleration and friction, sprint, crouch, prone, jump, slide, vault.
-- **Freefall and parachute movement** (spec in [07-match-flow.md](07-match-flow.md#3--drop)),
+- **Parachute movement** (spec in [07-match-flow.md](07-match-flow.md#3--drop)),
   tested by dropping from a tall test tower.
 - Ziplines, elevators, doors (interact with F).
 - Over-the-shoulder camera on a spring arm that never goes through walls, shoulder swap,
@@ -78,8 +78,8 @@ movement that is already right.
 - One shared humanoid skeleton. Every fighter uses it.
 - Kael, Nyra and Vex as distinct, realistic people, built from licensed or self-made parts
   ([D2](06-decisions.md#d2-character-and-animation-source)).
-- Animation state machine: everything in the animation list in 02, including freefall,
-  parachute and landing, and each power's own move.
+- Animation state machine: everything in the animation list in 02, including parachute
+  and landing, and each power's own move.
 - The upper body bends toward where the fighter aims.
 - **Weapons as real models held in the hands:** sidearm (everyone starts with one), SMG,
   rifle, shotgun, marksman rifle. Each has its own damage, fire rate, range, recoil and sound.
@@ -122,7 +122,7 @@ movement that is already right.
   holo-table), first as greybox, then modelled.
 - The lobby: walk around safely with bots, practice targets, countdown, Ready button.
 - Flight across the island on a random path, an 8 s countdown, the drop.
-- Freefall 3 s, auto parachute, gliding, landing anywhere including rooftops.
+- The parachute opens as you drop, gliding, landing anywhere including rooftops.
 - Bots choose landing spots and spread across districts.
 - Streaming: map detail loads around where you're gliding, so you land in a fully detailed
   area.
@@ -146,7 +146,7 @@ The island gets built for real, in the slices set out in [08](08-the-island.md#b
   tone mapping, three time-of-day presets.
 - Effects for each power, muzzle flashes, tracers, impacts per surface, parachute trails.
 - Positional sound: footsteps by surface, weapons with distance falloff, powers, the
-  dropship's hum, wind in freefall, zone hum, the city's ambient sound.
+  dropship's hum, wind while gliding, zone hum, the city's ambient sound.
 - HUD redesign: minimap with the zone, compass, hit markers, damage numbers.
 
 **Exit (per slice)**

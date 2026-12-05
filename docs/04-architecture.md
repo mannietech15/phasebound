@@ -119,7 +119,7 @@ type MatchPhase =
   | { kind: "battle" }          // starts at the drop; fighters may still be in the air
   | { kind: "over" };
 
-type AirState = "aboard" | "freefall" | "parachute" | "grounded";   // per fighter
+type AirState = "aboard" | "parachute" | "airborne" | "grounded";   // per fighter
 ```
 
 - `Game.damage()` checks one function, `canBeHurt(fighter)`: true only in `battle` and only
@@ -128,7 +128,7 @@ type AirState = "aboard" | "freefall" | "parachute" | "grounded";   // per fight
 - In the lobby and flight, fighters stand in the ship's own small physics space, which moves
   with the ship. At the drop each fighter is moved into the island's physics world at the
   ship's current position, with its speed.
-- Freefall and parachute are movement modes in `sim/movement.ts`, with the same `Controls` as on
+- Parachute and airborne (falling off a roof, jumping) are movement modes in `sim/movement.ts`, with the same `Controls` as on
   the ground.
 
 ## The map

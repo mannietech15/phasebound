@@ -23,7 +23,7 @@ target is:
 | --- | --- | --- |
 | Characters | Realistic human proportions, rigged skeleton, smooth blended animation, PBR clothing and skin, weapons held in the hands | Photo-scanned faces, cloth simulation |
 | World | A 500 m island: skyscrapers with enterable lobbies, featured floors and rooftops, a fully climbable construction tower, a fully enterable suburb, roads, terrain, a crash crater | A 4 km map; every floor of every tower modelled |
-| The drop | Walkable lobby in an alien ship, a flight over the island, freefall, auto parachute, landing anywhere | Flying vehicles players can drive |
+| The drop | Walkable lobby in an alien ship, a flight over the island, a parachute that opens as you drop, landing anywhere | Flying vehicles players can drive |
 | Lighting | Physically based materials, HDR sky light, soft cascaded shadows, ambient occlusion, bloom, tone mapping, time-of-day presets | Real-time global illumination, ray tracing |
 | Feel | Acceleration-based movement, sprint, crouch, prone, jump, slide, vault, ziplines, aim-down-sights, recoil, a camera that never clips through walls | Full parkour |
 | Performance | 60 fps on a mid-range laptop on the Medium preset | 4K at 144 fps |
