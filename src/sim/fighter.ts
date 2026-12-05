@@ -41,6 +41,8 @@ export class Fighter {
   /** Vertical speed in m/s, positive is up. Gravity pulls it down while airborne. */
   verticalSpeed = 0;
   grounded = true;
+  /** Seconds of healing left (Tidemend). */
+  healTimeLeft = 0;
   /** Seconds left in which a recent jump press still counts (input buffering). */
   jumpBuffer = 0;
   /** Seconds left in which the fighter may still jump after leaving the ground. */

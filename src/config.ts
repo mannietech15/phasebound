@@ -67,6 +67,12 @@ export const BOT_AIM_SPREAD = 0.07;
 export const MUZZLE = { forward: 0.85, right: 0.4, height: 1.2 } as const;
 
 // ── Powers ──────────────────────────────────────────────────────────────────────────────────
+/**
+ * Mira's Tidemend: health restored, spread evenly over the duration (seconds). Taking damage
+ * stops it, so it's for after a fight, not a way to win one standing still.
+ */
+export const HEAL_AMOUNT = 25;
+export const HEAL_DURATION = 3;
 export const DASH_DISTANCE = 10;
 export const DASH_DURATION = 0.18;
 export const WALL_HALF_LENGTH = 3;
@@ -123,6 +129,8 @@ export const BOT = {
   aimVerticalSpread: 0.5,
   /** Nyra raises a wall when hurt below this share of health and the target is far enough. */
   wallBelowHealth: 0.85,
+  /** Mira heals once she has lost this share of her health. */
+  healBelowHealth: 0.6,
   wallMinDistance: 6,
   /** Kael dashes away when hurt below this share and the threat is near. */
   escapeBelowHealth: 0.4,
@@ -275,6 +283,7 @@ export const BODY_RIG = {
   shoulder: [0.17, 1.52, -0.05],
   elbow: [0.44, 1.52, -0.05],
   wrist: [0.68, 1.52, -0.05],
+  knuckles: [0.78, 1.52, -0.05],
   fingertip: [0.9, 1.52, -0.05],
   hip: [0.11, 0.9, -0.02],
   knee: [0.23, 0.5, -0.04],
@@ -298,18 +307,48 @@ export const BODY_REGIONS = {
 /** How sharply skin weights fall off with distance from a bone (higher = stiffer joints). */
 export const SKIN_FALLOFF = 4;
 
-/**
- * Directions the arms point while holding the rifle, in the body's space (+z forward, +x the
- * character's left). The right hand holds the grip, the left supports the barrel.
- */
-export const RIFLE_POSE = {
-  rightUpperArm: [-0.25, -0.85, 0.45],
-  rightForearm: [0.25, 0.15, 1],
-  leftUpperArm: [0.15, -0.7, 0.7],
-  leftForearm: [-0.55, 0.05, 1],
-  /** The gun's centre, from the right hand, in body space. */
-  gunFromHand: [0.04, 0.03, 0.25],
+/** Points on the rifle (its origin is the pistol grip, +z down the barrel), metres. */
+export const RIFLE = {
+  muzzle: [0, 0.07, 0.65],
+  /** Where the right wrist sits when the hand holds the grip. */
+  rightWrist: [-0.01, -0.03, -0.07],
+  /** Where the left wrist sits when the hand cups the handguard from below. */
+  leftWrist: [0.035, -0.04, 0.27],
 } as const satisfies Record<string, Point3>;
+
+/**
+ * How the rifle is held, in the body's space (+z forward, +x the character's left). The arms
+ * aren't animated directly: the hands are placed on the rifle and the elbows worked out from
+ * there (two-bone inverse kinematics), so the grip always looks right.
+ */
+export const RIFLE_HOLD = {
+  /** The pistol grip when aiming level. */
+  grip: [-0.13, 1.37, 0.3],
+  /** The rifle turns around this point to aim up and down (about the right shoulder). */
+  pivot: [-0.12, 1.45, 0],
+  /** Upper body turned to the right, as shooters stand side-on, so the left hand reaches. */
+  torsoTwist: -0.42,
+  /** Most the rifle tilts up or down to follow the aim (radians). */
+  maxPitch: 0.8,
+  /** Share of the aim pitch taken by bending the spine; the rest is the arms and rifle. */
+  spinePitch: 0.35,
+  /** Which way each elbow points, from its shoulder. */
+  rightElbowPole: [-0.7, -0.6, -0.2],
+  leftElbowPole: [0.4, -0.9, 0],
+  /** Finger curl around the grip and handguard (radians). */
+  fingerCurl: 1.35,
+  /**
+   * Hand directions on the rifle, in the rifle's space: where the fingers point and where the
+   * palm faces. Right: palm against the grip's side. Left: palm up under the handguard.
+   */
+  rightFingers: [0.1, -0.55, 1],
+  rightPalm: [1, 0, 0],
+  leftFingers: [-0.55, 0.1, 0.85],
+  leftPalm: [0, 1, 0],
+  /** How far a shot kicks the rifle back (metres) and how fast it settles (per second). */
+  recoil: 0.06,
+  recoilRecovery: 14,
+} as const;
 
 /** The run cycle, played from how far the fighter actually moved. */
 export const RUN_CYCLE = {
@@ -341,11 +380,74 @@ export const RUN_CYCLE = {
   breathRate: 0.35,
 } as const;
 
-/** The pose in the air: thighs forward and knees tucked (radians), blended in this fast. */
-export const AIR_POSE = { thighs: 0.55, knees: 1.2, blendRate: 10 } as const;
+/**
+ * Jumping (radians). Rising: one knee driven up, the other leg trailing. Falling: both legs
+ * reaching down for the ground. Landing: a dip through the knees that springs back.
+ */
+export const JUMP_POSE = {
+  leadThigh: 1.0,
+  leadKnee: 1.5,
+  trailThigh: -0.35,
+  trailKnee: 0.7,
+  fallThigh: 0.35,
+  fallKnee: 0.55,
+  blendRate: 12,
+  /** Landing dip: how far the hips drop (metres) and how long it lasts (seconds). */
+  landDrop: 0.16,
+  landTime: 0.28,
+} as const;
+
+/** Walking (slow) blends into running (full speed); these are the walk's gentler numbers. */
+export const WALK_CYCLE = { legSwing: 0.45, kneeBend: 0.9, lean: 0.03, hipBob: 0.03 } as const;
+
+/** Feet: toes drop as the leg swings through, and the foot rolls from heel to toe (radians). */
+export const FOOT_ROLL = { swingToes: 0.5, push: 0.35 } as const;
+
+/**
+ * Mira's figure, made from the shared model until she has her own: narrower shoulders and
+ * waist, wider hips, a bust, a little shorter, and long hair tied back.
+ */
+export const FEMALE_FIGURE = {
+  height: 0.95,
+  shoulders: 0.9,
+  shoulderBand: [1.32, 1.62],
+  waist: 0.84,
+  waistBand: [1.0, 1.24],
+  hips: 1.1,
+  hipBand: [0.78, 1.0],
+  bust: 0.05,
+  bustHeight: 1.34,
+  bustSpread: 0.09,
+  hairColour: 0x2a1d27,
+  ponytailLength: 0.5,
+} as const;
 
 /**
  * The suit colour of fighters who don't have their own model yet. Pixels whose hue is near
  * `fromHue` (Kael's teal) are shifted to the fighter's colour; skin and hair are left alone.
  */
 export const SUIT_RECOLOUR = { fromHue: 175, hueWidth: 40, minSaturation: 0.18 } as const;
+
+/** Particle and effect sizes (view only). */
+export const EFFECTS = {
+  /** Pool sizes: the oldest particle is reused when a pool is full. */
+  glowParticles: 6000,
+  smokeParticles: 2500,
+  flashSize: 0.9,
+  flashSizeFire: 1.4,
+  flashLife: 0.06,
+  sparkSpeed: 9,
+  /** Particles per second trailing each fireball. */
+  fireballTrailRate: 160,
+  fireballSize: 0.9,
+  explosionFire: 150,
+  explosionFlames: 60,
+  explosionEmbers: 120,
+  explosionSmoke: 45,
+  scorchLife: 6,
+  healRate: 60,
+  /** Tracers: the glowing streak drawn behind each bullet (metres). */
+  tracerLength: 3.2,
+  tracerWidth: 0.05,
+  tracerGlowWidth: 0.22,
+} as const;

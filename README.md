@@ -34,7 +34,8 @@ Open the address it prints (usually http://localhost:5173), pick a fighter and c
 | --- | --- | --- | --- |
 | Kael | Wind | **Gale Step**: dash 10 m; bullets pass through you mid-dash | 6 s |
 | Nyra | Stone | **Stone Ward**: raise a 6 m wall that blocks every bullet for 6 s | 9 s |
-| Vex | Fire | **Ember Nova**: a 6.5 m ring of fire, up to 40 damage, throws enemies back | 7 s |
+| Vex | Fire (shoots fireballs) | **Ember Nova**: a 6.5 m ring of fire, up to 40 damage, throws enemies back | 7 s |
+| Mira | Tide | **Tidemend**: heal 25 health over 3 s; taking damage breaks it | 20 s |
 
 ## Watch the bots play
 

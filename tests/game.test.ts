@@ -190,6 +190,32 @@ describe("jumping", () => {
   });
 });
 
+describe("Tidemend", () => {
+  it("heals HEAL_AMOUNT over HEAL_DURATION", () => {
+    const { game, player } = duel("mira");
+    player.health = 20;
+    player.controls.power = true;
+    game.step(C.SIM_STEP);
+    player.controls.power = false;
+    for (let t = 0; t < C.HEAL_DURATION + 0.5; t += C.SIM_STEP) game.step(C.SIM_STEP);
+    expect(player.health).toBeCloseTo(20 + C.HEAL_AMOUNT, 0);
+    game.dispose();
+  });
+
+  it("taking damage breaks the heal", () => {
+    const { game, player, target } = duel("mira");
+    player.health = 20;
+    player.controls.power = true;
+    game.step(C.SIM_STEP);
+    player.controls.power = false;
+    game.damage(player, 1, target, "test");
+    const after = player.health;
+    for (let t = 0; t < C.HEAL_DURATION; t += C.SIM_STEP) game.step(C.SIM_STEP);
+    expect(player.health).toBeCloseTo(after, 5);
+    game.dispose();
+  });
+});
+
 describe("damage rules", () => {
   it("nobody can be hurt once the match is over", () => {
     const { game, player, target } = duel("vex");

@@ -79,6 +79,7 @@ function startMatch(): void {
   for (let t = 0; t < skip && !current.isOver; t += SIM_STEP) stepOnce(current);
   // Created after the skip, so the skipped seconds don't leave a pile of sparks and flashes.
   view = new GameView(current, quality, bodies, renderer);
+  view.setViewport(renderer.domElement.height, CAMERA.fov);
   if (!demoId) void canvas.requestPointerLock();
 }
 
@@ -143,6 +144,8 @@ function resize(): void {
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
+  // Particle sizes are in metres, which depends on the canvas height in pixels.
+  view?.setViewport(renderer.domElement.height, CAMERA.fov);
 }
 
 const clock = new THREE.Clock();

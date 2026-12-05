@@ -38,7 +38,9 @@ export type GameEvent =
   | { kind: "impact"; at: Vector3 }
   | { kind: "hurt"; target: Fighter }
   | { kind: "dash"; fighter: Fighter; from: Vector3 }
-  | { kind: "nova"; fighter: Fighter; at: Vector3 };
+  | { kind: "nova"; fighter: Fighter; at: Vector3 }
+  | { kind: "heal"; fighter: Fighter }
+  | { kind: "shot"; fighter: Fighter; from: Vector3; direction: Vector3 };
 
 /**
  * Where the match is. Only `battle` and `over` exist so far; the lobby and the flight
@@ -151,6 +153,7 @@ export class Game {
 
   damage(target: Fighter, amount: number, source: Fighter | null, cause: string): void {
     if (!this.canBeHurt(target)) return;
+    target.healTimeLeft = 0; // damage breaks Tidemend
     target.health -= amount;
     if (source) this.emit({ kind: "hurt", target });
     if (target.health > 0) return;
@@ -186,6 +189,11 @@ export class Game {
     const { controls } = fighter;
     fighter.fireCooldown = Math.max(0, fighter.fireCooldown - dt);
     fighter.powerCooldown = Math.max(0, fighter.powerCooldown - dt);
+    if (fighter.healTimeLeft > 0) {
+      const share = Math.min(dt, fighter.healTimeLeft) / C.HEAL_DURATION;
+      fighter.health = Math.min(fighter.def.maxHealth, fighter.health + C.HEAL_AMOUNT * share);
+      fighter.healTimeLeft = Math.max(0, fighter.healTimeLeft - dt);
+    }
 
     // Face the aim point.
     const aimX = controls.aimPoint.x - fighter.position.x;
@@ -238,11 +246,13 @@ export class Game {
     const start = fighter.muzzle(new Vector3());
     const direction = fighter.controls.aimPoint.clone().sub(start);
     if (direction.lengthSq() < 0.01) return;
+    direction.normalize();
+    this.emit({ kind: "shot", fighter, from: start.clone(), direction: direction.clone() });
     this.bullets.push({
       id: this.nextId++,
       position: start,
       previousPosition: start.clone(),
-      velocity: direction.normalize().multiplyScalar(C.BULLET_SPEED),
+      velocity: direction.multiplyScalar(C.BULLET_SPEED),
       owner: fighter,
       life: C.BULLET_LIFETIME,
     });
@@ -303,6 +313,11 @@ export class Game {
       }
       case "wall": {
         this.raiseWard(fighter, forward);
+        break;
+      }
+      case "heal": {
+        fighter.healTimeLeft = C.HEAL_DURATION;
+        this.emit({ kind: "heal", fighter });
         break;
       }
       case "nova": {

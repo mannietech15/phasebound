@@ -8,14 +8,14 @@ recommendation; change the **Status** line to record the answer.
 | --- | --- | --- | --- |
 | D1 | Physics engine | P0 | Approved: Rapier |
 | D2 | Character and animation source | P2 | Open |
-| D3 | Island size and player count | P3 | Open |
+| D3 | Island size and player count | P3 | Decided: 750 m, 20 fighters |
 | D4 | Large source files | P2 | Open |
 | D5 | CI and unit tests | P0 | Approved: CI + Vitest |
 | D6 | Bot navigation | P3 | Open |
 | D7 | Weapons and loot | P2 (weapons), P6 (loot) | Weapons decided; loot open |
 | D8 | Mobile | P7 (or earlier) | Open |
 | D9 | Parachute timing | P1 | Decided: opens on leaving the ship |
-| D10 | Fighter roster size | P2 | Open |
+| D10 | Fighter roster size | P2 | Decided: 4 now, grow to 6+ |
 
 ---
 
@@ -64,7 +64,9 @@ The island design in [08-the-island.md](08-the-island.md) assumes about 500 m ×
 
 **Recommendation:** 500 m × 500 m with 20 fighters. Measure in P3 and drop to 16 if the
 Medium preset can't hold 60 fps.
-**Status:** Open
+**Status:** Decided by the owner (December 2026): **750 m × 750 m with 20 fighters**, with
+buildings players can enter. Larger than recommended, so streaming and the Low preset need
+extra care; measure in P3 and cut detail (not size) if Medium can't hold 60 fps.
 
 ## D4 · Large source files
 
@@ -123,4 +125,5 @@ stage, no button ([07](07-match-flow.md#3--drop)).
 **Question:** a 20-fighter match with only 3 fighters means each one appears about 7 times.
 **Recommendation:** keep 3 for P2 to prove the pipeline, then grow to 6 (three new elements,
 designed from scratch) before P5. One shared skeleton keeps each new fighter cheap.
-**Status:** Open
+**Status:** Decided (December 2026). The owner asked for a fourth fighter now: Mira (Tide,
+heals). Keep growing to 6 or more before P5; every new fighter is original.

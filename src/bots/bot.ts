@@ -123,6 +123,8 @@ export class BotBrain {
     switch (self.def.power.kind) {
       case "nova":
         return dist < NOVA_RADIUS - BOT.novaMargin;
+      case "heal":
+        return hurt < BOT.healBelowHealth;
       case "wall":
         return this.targetSeen && hurt < BOT.wallBelowHealth && dist > BOT.wallMinDistance;
       case "dash":

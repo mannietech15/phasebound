@@ -117,6 +117,16 @@ The fence became a 2.2 m palisade so a jump can't clear it. Bots don't jump yet.
   weights by distance to each bone. A procedural rifle hold and run cycle drive it.
 - Nyra and Vex share Kael's body with the suit recoloured in the shader, until they have
   their own models.
+- Second pass: knees, feet and hips now follow a real walk/run/jump cycle (each leg aligned
+  in world space, so neither leg flares sideways), finger bones curl round the rifle, and
+  two-bone IK puts both hands on it while the chest turns to the aim.
+- The rifle is a real model (`src/view/weapon-model.ts`), with recoil.
+- Effects rewritten (`src/view/effects.ts`, `particles.ts`): two particle pools in one draw
+  call each, glowing tracers in the shooter's colour, muzzle flashes, impact sparks, and Vex
+  shoots fireballs that leave a flame trail. Ember Nova is now a fireball explosion with a
+  shock ring, embers, smoke and a scorch mark.
+- A fourth fighter, Mira (Tide), heals with Tidemend. She reuses Kael's model with a female
+  figure made in code (vertex morph, hair, violet suit) until she has her own model.
 - **Still to do here:** a real rig and animation clips (Blender + CC0 animations), the triangle
   budget (the model is 39,925, the budget 15k to 25k, with no Low-preset LOD yet), and
   committing the model, which waits on its licence (see `ASSETS.md`).

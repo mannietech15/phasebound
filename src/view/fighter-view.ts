@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { HITBOX, type Point3, RIFLE_POSE } from "../config";
+import { HITBOX, RIFLE_HOLD } from "../config";
 import type { Fighter } from "../sim/fighter";
 import { Body, type BodyModel } from "./body-model";
 
@@ -9,9 +9,8 @@ const TOPPLE_TIME = 0.4;
 const SINK_AFTER = 1.5;
 const SINK_SPEED = 0.8;
 
-const gunOffset = new THREE.Vector3(...(RIFLE_POSE.gunFromHand satisfies Point3));
 const moved = new THREE.Vector3();
-const hand = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 
 /**
  * Draws one fighter: the human body when its model loaded (or simple shapes when it didn't),
@@ -28,24 +27,26 @@ export class FighterView {
   private deadFor = 0;
   private readonly flashMaterials: THREE.MeshStandardMaterial[];
   private readonly body: Body | null;
-  private readonly gun: THREE.Mesh;
+  /** Only the simple-shapes fallback has a separate gun; the body carries its own rifle. */
+  private readonly gun: THREE.Mesh | null;
   private readonly healthBar: THREE.Group | null;
   private readonly healthFill: THREE.Mesh | null;
   private readonly lastDrawn = new THREE.Vector3();
 
   constructor(readonly fighter: Fighter, model: BodyModel | null) {
     const { def } = fighter;
-    const dark = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.5 });
-    this.gun = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.75), dark);
-    this.gun.castShadow = true;
-
     if (model) {
       this.body = new Body(model, def);
+      this.gun = null;
       this.flashMaterials = [this.body.material];
-      this.group.add(this.body.mesh, this.gun);
+      this.group.add(this.body.mesh);
     } else {
       this.body = null;
+      this.gun = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.75), new THREE.MeshStandardMaterial({ color: 0x2a2420 }));
+      this.gun.castShadow = true;
+      this.gun.position.set(-0.4, 1.2, 0.45);
       this.flashMaterials = this.buildShapes();
+      this.group.add(this.gun);
     }
 
     this.aimProxy = new THREE.Mesh(
@@ -83,14 +84,23 @@ export class FighterView {
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.05, 6, 20), bodyMaterial);
     band.position.y = 1.72;
     band.rotation.x = Math.PI / 2;
-    this.gun.position.set(-0.4, 1.2, 0.45);
     for (const mesh of [body, head, band]) mesh.castShadow = true;
-    this.group.add(body, head, band, this.gun);
+    this.group.add(body, head, band);
     return [bodyMaterial];
   }
 
   flash(): void {
     this.hitFlash = HIT_FLASH;
+  }
+
+  /** The muzzle in world space, or null when drawn as simple shapes. */
+  muzzle(out: THREE.Vector3): THREE.Vector3 | null {
+    return this.body ? this.body.muzzle(out) : null;
+  }
+
+  /** This fighter just fired: kick the rifle back. */
+  fired(): void {
+    this.body?.kick();
   }
 
   /**
@@ -110,12 +120,18 @@ export class FighterView {
       // How far the body moved since the last frame, turned into its own facing.
       moved.subVectors(this.group.position, this.lastDrawn);
       moved.y = 0;
-      moved.applyAxisAngle(new THREE.Vector3(0, 1, 0), -this.group.rotation.y);
+      moved.applyAxisAngle(UP, -this.group.rotation.y);
       // A dash covers metres in a few frames: don't let the legs spin wildly through it.
-      const dashing = f.isDashing;
-      this.body.pose(f.alive && !dashing ? moved : moved.set(0, 0, 0), frameTime, f.def.speed, !f.grounded);
-      this.body.rightHand(hand, this.group);
-      this.gun.position.copy(hand).add(gunOffset);
+      if (!f.alive || f.isDashing) moved.set(0, 0, 0);
+      // Up/down aim, from the shoulder to the aim point.
+      const aim = f.controls.aimPoint;
+      const flat = Math.hypot(aim.x - f.position.x, aim.z - f.position.z);
+      const aimPitch = flat > 0.5 ? Math.atan2(aim.y - (f.position.y + RIFLE_HOLD.pivot[1]), flat) : 0;
+      if (f.alive) {
+        this.body.pose({
+          moved, frameTime, maxSpeed: f.def.speed, airborne: !f.grounded, verticalSpeed: f.verticalSpeed, aimPitch,
+        });
+      }
     }
     this.lastDrawn.copy(this.group.position);
     if (!f.alive) {

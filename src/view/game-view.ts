@@ -1,12 +1,24 @@
 import * as THREE from "three";
-import { NOVA_RADIUS } from "../config";
-import type { Game, GameEvent } from "../sim/game";
+import { EFFECTS, NOVA_RADIUS } from "../config";
+import type { Bullet, Game, GameEvent } from "../sim/game";
 import { ArenaView } from "./arena-view";
-import { dashGhost, hitSpark, novaRing, type Effect } from "./effects";
 import type { BodyModel } from "./body-model";
+import { Effects } from "./effects";
 import { FighterView } from "./fighter-view";
 import type { QualityPreset } from "./quality";
 import { ZoneView } from "./zone-view";
+
+/** How one bullet is drawn: a glowing tracer streak, or (for fire fighters) a fireball. */
+interface BulletLook {
+  readonly object: THREE.Object3D;
+  /** Where the bullet was first drawn, so the streak never reaches back behind the gun. */
+  readonly origin: THREE.Vector3;
+  readonly fireball: boolean;
+}
+
+const UNIT_Z = new THREE.Vector3(0, 0, 1);
+const direction = new THREE.Vector3();
+const muzzle = new THREE.Vector3();
 
 /**
  * Everything drawn for one match. It reads the rules' state and never changes it: the
@@ -17,10 +29,18 @@ export class GameView {
   private readonly arena: ArenaView;
   private readonly zone: ZoneView;
   private readonly fighters: FighterView[];
-  private readonly effects: Effect[] = [];
-  private readonly bullets = new Map<number, THREE.Mesh>();
-  private readonly bulletGeometry = new THREE.SphereGeometry(0.09, 6, 4);
-  private readonly bulletMaterials = new Map<number, THREE.MeshBasicMaterial>();
+  private readonly effects = new Effects();
+  private readonly bullets = new Map<number, BulletLook>();
+  /** Tracer geometry: a thin box one metre long, from z = -1 to 0, stretched per bullet. */
+  private readonly tracerGeometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0, -0.5);
+  private readonly tracerCore = new THREE.MeshBasicMaterial({
+    color: 0xfff6d8, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+  });
+  private readonly tracerGlows = new Map<number, THREE.MeshBasicMaterial>();
+  private readonly fireballMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffb048, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+  });
+  private readonly fireballGeometry = new THREE.IcosahedronGeometry(1, 2);
 
   constructor(private readonly game: Game, quality: QualityPreset, bodies: ReadonlyMap<string, BodyModel>,
     renderer: THREE.WebGLRenderer) {
@@ -29,10 +49,19 @@ export class GameView {
     this.fighters = game.fighters.map((fighter) => {
       const view = new FighterView(fighter, bodies.get(fighter.def.model) ?? null);
       this.scene.add(view.group);
-      this.bulletMaterials.set(fighter.id, new THREE.MeshBasicMaterial({ color: fighter.def.accent }));
+      this.tracerGlows.set(fighter.id, new THREE.MeshBasicMaterial({
+        color: fighter.def.accent, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.35, depthWrite: false,
+      }));
       return view;
     });
+    this.scene.add(this.effects.group);
+    this.setViewport(renderer.domElement.height, 70);
     game.onEvent = (event) => this.onEvent(event);
+  }
+
+  /** Keeps particle sizes in metres when the window or field of view changes. */
+  setViewport(heightPixels: number, fovDegrees: number): void {
+    this.effects.setViewport(heightPixels, fovDegrees);
   }
 
   /** What the player's crosshair ray can land on: cover, the ground, and living enemies. */
@@ -46,75 +75,110 @@ export class GameView {
    * two simulation steps; `frameTime` is the real seconds since the last frame.
    */
   sync(alpha: number, frameTime: number, camera: THREE.Camera): void {
-    for (const view of this.fighters) view.sync(alpha, frameTime, camera);
+    for (const view of this.fighters) {
+      view.sync(alpha, frameTime, camera);
+      const f = view.fighter;
+      if (f.alive && f.healTimeLeft > 0) this.effects.healAura(view.group.position, frameTime, f.def.color);
+    }
     this.zone.sync();
     this.arena.syncWards(this.game.wards);
     this.arena.animate(frameTime);
-    this.syncBullets(alpha);
-    for (let i = this.effects.length - 1; i >= 0; i--) {
-      const effect = this.effects[i]!;
-      if (!effect.update(frameTime)) {
-        this.scene.remove(effect.object);
-        disposeObject(effect.object);
-        this.effects.splice(i, 1);
-      }
-    }
+    this.syncBullets(alpha, frameTime);
+    this.effects.update(frameTime);
   }
 
   /** Frees GPU memory held by this match's meshes and materials. */
   dispose(): void {
     this.game.onEvent = null;
     disposeObject(this.scene);
-    this.bulletGeometry.dispose();
-    for (const material of this.bulletMaterials.values()) material.dispose();
+    this.effects.dispose();
+    this.tracerGeometry.dispose();
+    this.tracerCore.dispose();
+    this.fireballMaterial.dispose();
+    this.fireballGeometry.dispose();
+    for (const material of this.tracerGlows.values()) material.dispose();
   }
 
-  private syncBullets(alpha: number): void {
+  private createBulletLook(bullet: Bullet): BulletLook {
+    const fireball = bullet.owner.def.bullets === "fireball";
+    let object: THREE.Object3D;
+    if (fireball) {
+      object = new THREE.Mesh(this.fireballGeometry, this.fireballMaterial);
+      object.scale.setScalar(EFFECTS.fireballSize * 0.35);
+    } else {
+      const tracer = new THREE.Group();
+      const core = new THREE.Mesh(this.tracerGeometry, this.tracerCore);
+      core.scale.set(EFFECTS.tracerWidth, EFFECTS.tracerWidth, 1);
+      const glow = new THREE.Mesh(this.tracerGeometry, this.tracerGlows.get(bullet.owner.id));
+      glow.scale.set(EFFECTS.tracerGlowWidth, EFFECTS.tracerGlowWidth, 1);
+      tracer.add(glow, core);
+      object = tracer;
+    }
+    object.userData.sharedGeometry = true;
+    for (const child of object.children) child.userData.sharedGeometry = true;
+    this.scene.add(object);
+    return { object, origin: bullet.previousPosition.clone(), fireball };
+  }
+
+  private syncBullets(alpha: number, frameTime: number): void {
     const alive = new Set<number>();
     for (const bullet of this.game.bullets) {
       alive.add(bullet.id);
-      let mesh = this.bullets.get(bullet.id);
-      if (!mesh) {
-        mesh = new THREE.Mesh(this.bulletGeometry, this.bulletMaterials.get(bullet.owner.id));
-        this.bullets.set(bullet.id, mesh);
-        this.scene.add(mesh);
+      let look = this.bullets.get(bullet.id);
+      if (!look) {
+        look = this.createBulletLook(bullet);
+        this.bullets.set(bullet.id, look);
       }
-      mesh.position.lerpVectors(bullet.previousPosition, bullet.position, alpha);
+      const { object } = look;
+      object.position.lerpVectors(bullet.previousPosition, bullet.position, alpha);
+      direction.copy(bullet.velocity).normalize();
+      if (look.fireball) {
+        // A flickering ball of flame with a burning trail.
+        object.scale.setScalar(EFFECTS.fireballSize * (0.3 + Math.random() * 0.08));
+        this.effects.fireballTrail(object.position, bullet.velocity, frameTime);
+      } else {
+        object.quaternion.setFromUnitVectors(UNIT_Z, direction);
+        const travelled = object.position.distanceTo(look.origin);
+        object.scale.z = Math.max(0.01, Math.min(EFFECTS.tracerLength, travelled));
+      }
     }
-    for (const [id, mesh] of this.bullets) {
+    for (const [id, look] of this.bullets) {
       if (alive.has(id)) continue;
-      this.scene.remove(mesh);
+      this.scene.remove(look.object);
       this.bullets.delete(id);
     }
   }
 
   private onEvent(event: GameEvent): void {
     switch (event.kind) {
+      case "shot": {
+        const view = this.fighters[event.fighter.id];
+        view?.fired();
+        const from = view?.muzzle(muzzle) ?? event.from;
+        this.effects.muzzleFlash(from, event.direction, event.fighter.def.bullets === "fireball");
+        break;
+      }
       case "hit":
-        this.addEffect(hitSpark(event.at, event.zone === "head" ? 0xf2c14e : 0xffffff));
+        this.effects.hit(event.at, event.target.def.color, event.zone === "head");
         break;
       case "impact":
-        this.addEffect(hitSpark(event.at, 0xd8c7a6));
+        this.effects.impact(event.at);
         break;
       case "hurt":
         this.fighters[event.target.id]?.flash();
         break;
       case "dash":
-        this.addEffect(dashGhost(event.from, event.fighter.def.color));
+        this.effects.dash(event.from, event.fighter.def.color);
         break;
       case "nova":
-        this.addEffect(novaRing(event.at, NOVA_RADIUS));
+        this.effects.explosion(event.at, NOVA_RADIUS);
         break;
+      case "heal":
+        break; // drawn every frame while it lasts, in sync()
     }
-  }
-
-  private addEffect(effect: Effect): void {
-    this.scene.add(effect.object);
-    this.effects.push(effect);
   }
 }
 
-/** Frees the geometry and materials of an object and everything inside it. */
 function disposeObject(root: THREE.Object3D): void {
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;

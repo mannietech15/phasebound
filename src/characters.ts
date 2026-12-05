@@ -1,5 +1,5 @@
 /** The fighters. All original: names, powers and colours are this game's own. */
-export type PowerKind = "dash" | "wall" | "nova";
+export type PowerKind = "dash" | "wall" | "nova" | "heal";
 
 export interface Power {
   kind: PowerKind;
@@ -27,6 +27,13 @@ export interface CharacterDef {
    * and a saturation multiplier. Null keeps the model's own colours.
    */
   suit: { hue: number; saturation: number } | null;
+  /**
+   * Body shape and hair drawn over the shared model (view only): "male" keeps the model as it
+   * is; "female" reshapes it and adds long hair, until this fighter has her own model.
+   */
+  figure: "male" | "female";
+  /** How this fighter's shots look (view only; every shot plays by the same rules). */
+  bullets: "tracer" | "fireball";
 }
 
 export const CHARACTERS: readonly CharacterDef[] = [
@@ -36,10 +43,12 @@ export const CHARACTERS: readonly CharacterDef[] = [
     element: "Wind",
     color: 0x3f8f86,
     accent: 0xd8f3ee,
-    maxHealth: 90,
+    maxHealth: 100,
     speed: 9.5,
     model: "kael",
     suit: null,
+    figure: "male",
+    bullets: "tracer",
     power: {
       kind: "dash",
       name: "Gale Step",
@@ -53,10 +62,12 @@ export const CHARACTERS: readonly CharacterDef[] = [
     element: "Stone",
     color: 0x8a6a4a,
     accent: 0xe9d7b8,
-    maxHealth: 120,
+    maxHealth: 115,
     speed: 8,
     model: "kael", // until Nyra has her own model
     suit: { hue: 32, saturation: 0.75 },
+    figure: "male",
+    bullets: "tracer",
     power: {
       kind: "wall",
       name: "Stone Ward",
@@ -74,11 +85,32 @@ export const CHARACTERS: readonly CharacterDef[] = [
     speed: 9.2,
     model: "kael", // until Vex has their own model
     suit: { hue: 4, saturation: 1.1 },
+    figure: "male",
+    bullets: "fireball",
     power: {
       kind: "nova",
       name: "Ember Nova",
       description: "Explode in a 6.5 m ring of fire: up to 40 damage, and it throws enemies back.",
       cooldown: 7,
+    },
+  },
+  {
+    id: "mira",
+    name: "Mira",
+    element: "Tide",
+    color: 0x6b5bd6,
+    accent: 0xd9d2ff,
+    maxHealth: 85,
+    speed: 9.3,
+    model: "kael", // reshaped as a woman until Mira has her own model
+    suit: { hue: 262, saturation: 0.9 },
+    figure: "female",
+    bullets: "tracer",
+    power: {
+      kind: "heal",
+      name: "Tidemend",
+      description: "Call the tide back into you: heal 25 health over 3 seconds. Taking damage breaks it.",
+      cooldown: 20,
     },
   },
 ];
