@@ -61,14 +61,14 @@ export class SkyView {
     const flight = this.game.flight;
     if (this.ship && flight) {
       const time = this.game.time - SIM_STEP * (1 - alpha);
-      const visible = time < flight.jumpTime + DROP_VIEW.shipLinger;
+      const visible = time < flight.lastCall + DROP_VIEW.shipLinger;
       this.ship.group.visible = visible;
       if (visible) {
         this.game.shipPosition(time, this.drawnShip);
         this.ship.group.position.copy(this.drawnShip);
         this.ship.group.rotation.y = Math.atan2(flight.direction.x, flight.direction.y);
         // Full thrust while the doors open and just after, then a steady cruise.
-        const sinceJump = time - flight.jumpTime;
+        const sinceJump = time - flight.doorsOpen;
         const thrust = sinceJump < 0 ? 0.4 : Math.max(0, 1 - sinceJump / DROPSHIP.thrustTime);
         this.ship.animate(frameTime, thrust);
       }

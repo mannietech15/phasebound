@@ -45,7 +45,7 @@ export type GameEvent =
   | { kind: "nova"; fighter: Fighter; at: Vector3 }
   | { kind: "heal"; fighter: Fighter }
   | { kind: "shot"; fighter: Fighter; from: Vector3; direction: Vector3 }
-  | { kind: "jump" }
+  | { kind: "jump"; fighter: Fighter }
   | { kind: "chute"; fighter: Fighter }
   | { kind: "land"; fighter: Fighter };
 
@@ -55,14 +55,16 @@ export type GameEvent =
  */
 export type MatchPhase = "flight" | "battle" | "over";
 
-/** The dropship's straight path over the island. */
+/** The dropship's straight path across the island, from the sea on one side to the other. */
 export interface Flight {
-  /** Where the ship is when the match starts, at its cruising height. */
+  /** Where the ship is when the match starts: over the sea, at its cruising height. */
   readonly start: Vector3;
   /** Its heading (a unit vector, x and z). */
   readonly direction: Vector2;
-  /** When everyone jumps (seconds into the match). */
-  readonly jumpTime: number;
+  /** When the doors open (seconds into the match): from then on anyone can jump. */
+  readonly doorsOpen: number;
+  /** When anyone still aboard is dropped, before the ship leaves the island. */
+  readonly lastCall: number;
 }
 
 export interface MatchOptions {
@@ -98,7 +100,6 @@ export class Game {
   /** Bullet spread has its own sequence, so shooting never changes where the zone goes. */
   private readonly shotRng: Rng;
   private nextId = 1;
-  private jumped = false;
   /** Each fighter's place along the dropship's hull: metres along it, and to the side. */
   private readonly seats = new Map<Fighter, { along: number; side: number }>();
 
@@ -124,7 +125,7 @@ export class Game {
     const spawns = this.flight ? [] : this.spawnPoints(roster.length);
     roster.forEach((entry, index) => {
       const seat = { along: (index / (roster.length - 1) - 0.5) * C.DROP.hullSpread, side: (this.rng() - 0.5) * C.DROP.sideSpread };
-      const spot = spawns[index] ?? this.seatPosition(seat, this.flight?.jumpTime ?? 0, new Vector3());
+      const spot = spawns[index] ?? this.seatPosition(seat, 0, new Vector3());
       const fighter = new Fighter(index, entry.def, entry.name, entry.isPlayer, physics.addFighter(spot), entry.loadout);
       fighter.position.copy(spot);
       fighter.previousPosition.copy(spot);
@@ -152,25 +153,52 @@ export class Game {
   }
 
   /**
-   * A straight line at a random angle through a jump point over land near the middle, so the
-   * drop lands somewhere new each match.
+   * A straight line at a random angle, through a point over land near the middle, from the sea
+   * beyond one coast to the sea beyond the other, so the drop lands somewhere new each match.
    */
   private planFlight(): Flight {
-    const reach = this.island.zoneRadius * C.DROP.jumpReach;
-    let jumpX = 0;
-    let jumpZ = 0;
+    const reach = this.island.zoneRadius * C.DROP.routeReach;
+    let midX = 0;
+    let midZ = 0;
     for (let attempt = 0; attempt < 40; attempt++) {
       const angle = this.rng() * Math.PI * 2;
       const r = Math.sqrt(this.rng()) * reach;
-      jumpX = Math.cos(angle) * r;
-      jumpZ = Math.sin(angle) * r;
-      if (isPlayable(this.island, jumpX, jumpZ)) break;
+      midX = Math.cos(angle) * r;
+      midZ = Math.sin(angle) * r;
+      if (isPlayable(this.island, midX, midZ)) break;
     }
     const heading = this.rng() * Math.PI * 2;
     const direction = new Vector2(Math.sin(heading), Math.cos(heading));
-    const lead = C.DROP.shipSpeed * C.DROP.jumpAfter;
-    const start = new Vector3(jumpX - direction.x * lead, C.DROP.altitude, jumpZ - direction.y * lead);
-    return { start, direction, jumpTime: C.DROP.jumpAfter };
+    // The line passes the island's middle at `side` metres. It crosses the island's circle
+    // `half` metres either side of that closest point, and the sea circle `halfSea` metres.
+    const radius = this.island.zoneRadius;
+    const ahead = midX * direction.x + midZ * direction.y;
+    const side = Math.abs(midX * direction.y - midZ * direction.x);
+    const half = Math.sqrt(Math.max(0, radius * radius - side * side));
+    const halfSea = Math.sqrt((radius + C.DROP.entryMargin) ** 2 - side * side);
+    // Start out at sea, behind the closest point; the last call comes before the far coast.
+    const closestX = midX - direction.x * ahead;
+    const closestZ = midZ - direction.y * ahead;
+    const start = new Vector3(closestX - direction.x * halfSea, C.DROP.altitude, closestZ - direction.y * halfSea);
+    const lastCall = (halfSea + half * C.DROP.lastCall) / C.DROP.shipSpeed;
+    return { start, direction, doorsOpen: C.DROP.doorsOpenAfter, lastCall };
+  }
+
+  /** How far along its route the ship has flown at a time (m). */
+  shipAlong(time: number): number {
+    return C.DROP.shipSpeed * time;
+  }
+
+  /** How far along the route a point lies (m from the start, measured on the route line). */
+  routeAlong(x: number, z: number): number {
+    if (!this.flight) return 0;
+    const { start, direction } = this.flight;
+    return (x - start.x) * direction.x + (z - start.z) * direction.y;
+  }
+
+  /** Whether the doors are open, so riders may jump. */
+  get doorsOpen(): boolean {
+    return this.flight !== null && this.time >= this.flight.doorsOpen;
   }
 
   private seatPosition(seat: { along: number; side: number }, time: number, out: Vector3): Vector3 {
@@ -187,7 +215,7 @@ export class Game {
 
   get phase(): MatchPhase {
     if (this.aliveCount <= 1) return "over";
-    if (this.flight && this.time < this.flight.jumpTime) return "flight";
+    if (this.flight && this.time < this.flight.doorsOpen) return "flight";
     return "battle";
   }
 
@@ -261,9 +289,12 @@ export class Game {
       fighter.previousYaw = fighter.yaw;
     }
     for (const bullet of this.bullets) bullet.previousPosition.copy(bullet.position);
-    // The zone's first timer starts at the jump, not while the ship is still crossing.
+    // The zone's first timer starts when the doors open, not while everyone is still boarding.
     if (this.phase !== "flight") this.zone.update(dt);
-    if (this.flight && !this.jumped && this.time >= this.flight.jumpTime) this.jumpAll();
+    // Last call: nobody is carried out to sea.
+    if (this.flight && this.time >= this.flight.lastCall) {
+      for (const fighter of this.fighters) if (fighter.sky === "ship") this.jumpOut(fighter);
+    }
     for (const fighter of this.fighters) if (fighter.alive) this.updateFighter(fighter, dt);
     this.updateBullets(dt);
     this.updateWards(dt);
@@ -303,19 +334,15 @@ export class Game {
     fighter.jumpBuffer = Math.max(0, fighter.jumpBuffer - dt);
   }
 
-  /** The drop: everyone leaves the ship at the same moment, carrying its speed. */
-  private jumpAll(): void {
-    this.jumped = true;
+  /** One fighter leaves the ship, carrying its speed, and starts the dive. */
+  private jumpOut(fighter: Fighter): void {
     const flight = this.flight;
-    if (!flight) return;
-    for (const fighter of this.fighters) {
-      if (fighter.sky !== "ship") continue;
-      fighter.sky = "dive";
-      fighter.verticalSpeed = 0;
-      fighter.airVelocity.copy(flight.direction).multiplyScalar(C.DROP.shipSpeed);
-      this.physics.teleportFighter(fighter.body, fighter.position);
-    }
-    this.emit({ kind: "jump" });
+    if (!flight || fighter.sky !== "ship") return;
+    fighter.sky = "dive";
+    fighter.verticalSpeed = 0;
+    fighter.airVelocity.copy(flight.direction).multiplyScalar(C.DROP.shipSpeed);
+    this.physics.teleportFighter(fighter.body, fighter.position);
+    this.emit({ kind: "jump", fighter });
   }
 
   /** Opens the parachute (by choice, or by itself near the ground). */
@@ -397,6 +424,11 @@ export class Game {
     if (fighter.sky === "ship") {
       const seat = this.seats.get(fighter);
       if (seat) this.seatPosition(seat, this.time, fighter.position);
+      // Jump pressed before the doors open is simply ignored.
+      if (controls.jump) {
+        controls.jump = false;
+        if (this.doorsOpen) this.jumpOut(fighter);
+      }
       return;
     }
     if (fighter.sky) {

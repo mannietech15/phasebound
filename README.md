@@ -82,8 +82,8 @@ Each fighter has a signature gun and power, but any fighter can take any gun and
 | --- | --- | --- |
 | Talon | Assault rifle | Steady and accurate at any range |
 | Hornet | SMG | Fast spray up close; you run 7% faster |
-| Breaker | Shotgun | Seven pellets that end fights inside 15 m |
-| Longwatch | Marksman rifle | 25 damage a shot, flies 140 m; slow between shots |
+| Breaker | Shotgun | Seven pellets that end fights inside 20 m; you run 5% faster |
+| Longwatch | Marksman rifle | 25 damage a shot, flies 115 m; slow between shots |
 | Lynx | Sidearm | A heavy pistol; you run 10% faster |
 
 ## Powers (Q)
@@ -93,7 +93,7 @@ Each fighter has a signature gun and power, but any fighter can take any gun and
 | Gale Step | Dash 10 m; bullets pass through you mid-dash | 5 s |
 | Stone Ward | Raise a 6 m wall that blocks every bullet for 6 s | 9 s |
 | Ember Nova | A 6.5 m ring of fire, up to 34 damage, throws enemies back | 7 s |
-| Tidemend | Heal 25 health over 3 s; taking damage breaks it | 20 s |
+| Tidemend | Heal 25 health over 3 s; taking damage breaks it | 24 s |
 
 ## Watch the bots play
 

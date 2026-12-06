@@ -276,10 +276,19 @@ export const DROP = {
   /** The dropship flies this high (m) and this fast (m/s). */
   altitude: 260,
   shipSpeed: 35,
-  /** Everyone jumps this many seconds after the match starts. */
-  jumpAfter: 3,
-  /** The jump point is picked within this share of the island's zone radius from the middle. */
-  jumpReach: 0.4,
+  /**
+   * The route: the ship comes in over the sea this far beyond the coast, and flies across the
+   * whole island through a point within `routeReach` × the island's radius of the middle.
+   */
+  entryMargin: 80,
+  routeReach: 0.35,
+  /** The doors open this many seconds after the match starts; from then on, jump any time. */
+  doorsOpenAfter: 3,
+  /**
+   * Anyone still aboard is dropped when the ship has gone this share of the way from the
+   * route's middle to the far coast, so nobody is carried out to sea.
+   */
+  lastCall: 0.7,
   /** Fighters leave from spots spread along the hull (m), and a little to each side. */
   hullSpread: 50,
   sideSpread: 6,
@@ -298,8 +307,9 @@ export const DROP = {
   landStall: 0.25,
   /** Nobody can steer closer than this to the edge wall while in the air. */
   edgeMargin: 25,
-  /** Bots choose a landing spot within this distance of the jump point. */
-  botLandingReach: 200,
+  /** Bots choose a landing spot within this distance of the route, and jump this far before it. */
+  botLandingReach: 160,
+  botJumpLead: 25,
   /** Share of bots that open their parachute early, and the height range they do it at. */
   botEarlyChute: 0.3,
   botEarlyHeight: { min: 110, max: 190 },

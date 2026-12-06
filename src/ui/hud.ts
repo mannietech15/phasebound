@@ -60,9 +60,15 @@ export class Hud {
     let title: string;
     let detail: string;
     if (sky === "ship") {
-      const left = Math.max(0, Math.ceil((flight?.jumpTime ?? 0) - game.time));
-      title = left > 0 ? `Doors open in ${left}` : "Doors open";
-      detail = `${game.fighters.length} fighters aboard the Cindral`;
+      const aboard = game.fighters.filter((f) => f.sky === "ship").length;
+      if (!game.doorsOpen) {
+        title = `Doors open in ${Math.max(1, Math.ceil((flight?.doorsOpen ?? 0) - game.time))}`;
+        detail = `${aboard} fighters aboard the Cindral`;
+      } else {
+        const lastCall = Math.max(0, Math.ceil((flight?.lastCall ?? 0) - game.time));
+        title = touch ? "Tap jump to dive" : "Press Space to dive";
+        detail = `Jump over the spot you want. ${aboard} still aboard · everyone out in ${lastCall} s`;
+      }
     } else if (sky === "dive") {
       title = "Freefall";
       const open = touch ? "Tap the parachute button" : "Press Space";

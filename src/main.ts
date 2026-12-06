@@ -199,7 +199,7 @@ function buzz(current: Game, event: GameEvent): void {
 
 /** Tips the camera down to the ground when you jump, and level again when you land. */
 function followDrop(current: Game, event: GameEvent): void {
-  if (event.kind === "jump") cameraPitch = DROP_VIEW.jumpPitch;
+  if (event.kind === "jump" && event.fighter === current.player) cameraPitch = DROP_VIEW.jumpPitch;
   if (event.kind === "land" && event.fighter === current.player) cameraPitch = CAMERA.startPitch;
 }
 

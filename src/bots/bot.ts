@@ -37,6 +37,9 @@ export class BotBrain {
   /** In the drop: where this bot wants to land, and the height it opens its parachute at. */
   private landing: Vector3 | null = null;
   private chuteAt = 0;
+  /** The drop plan is made once, aboard the ship: where to land and where along the route to jump. */
+  private planned = false;
+  private jumpAlong = 0;
 
   constructor(private readonly self: Fighter, private readonly rng: Rng, private readonly nav: Navigator | null = null) {
     // Marked here, so every fighter a brain drives gets the bot fire rate.
@@ -241,18 +244,30 @@ export class BotBrain {
   }
 
   /**
-   * The drop: pick a landing spot once (a town, or open ground, within reach of the jump),
-   * steer for it, and open the parachute at a chosen height or let it open by itself.
+   * The drop: aboard the ship, pick a landing spot near the route (a town, or open ground) and
+   * jump when the ship passes it; then steer for it, and open the parachute at a chosen height
+   * or let it open by itself. Picking along the whole route spreads the bots over the island.
    */
   private skydive(game: Game): void {
     const { self } = this;
     const controls = self.controls;
-    if (self.sky === "ship") return;
-    if (!this.landing) {
+    if (!this.planned) {
+      this.planned = true;
       this.landing = this.pickLanding(game);
       this.chuteAt = this.rng() < DROP.botEarlyChute
         ? between(this.rng, DROP.botEarlyHeight.min, DROP.botEarlyHeight.max)
         : 0;
+      const flight = game.flight;
+      if (flight) {
+        const first = game.shipAlong(flight.doorsOpen);
+        const last = game.shipAlong(flight.lastCall);
+        const at = this.landing ? game.routeAlong(this.landing.x, this.landing.z) - DROP.botJumpLead : between(this.rng, first, last);
+        this.jumpAlong = Math.min(last, Math.max(first, at));
+      }
+    }
+    if (self.sky === "ship") {
+      if (game.doorsOpen && game.shipAlong(game.time) >= this.jumpAlong) controls.jump = true;
+      return;
     }
     const goal = this.landing;
     const move = new Vector2();
@@ -269,14 +284,19 @@ export class BotBrain {
     if (self.sky === "dive" && this.chuteAt > 0 && height < this.chuteAt) controls.jump = true;
   }
 
+  /** A landing spot within reach of the dropship's route, over the stretch where riders can jump. */
   private pickLanding(game: Game): Vector3 | null {
-    const { self } = this;
+    const flight = game.flight;
     const reach = DROP.botLandingReach;
+    // A random point on the route between the doors opening and the last call.
+    const along = flight ? between(this.rng, game.shipAlong(flight.doorsOpen), game.shipAlong(flight.lastCall)) : 0;
+    const cx = flight ? flight.start.x + flight.direction.x * along : this.self.position.x;
+    const cz = flight ? flight.start.z + flight.direction.y * along : this.self.position.z;
     // Towns pull most bots (that's where the buildings are); the rest land in the open.
-    const towns = game.island.towns.filter((t) => Math.hypot(t.def.x - self.position.x, t.def.z - self.position.z) < reach);
+    const towns = game.island.towns.filter((t) => Math.hypot(t.def.x - cx, t.def.z - cz) < reach);
     const town = towns.length > 0 && this.rng() < BOT.townLandingChance ? towns[Math.floor(this.rng() * towns.length)] : undefined;
     if (town) return game.openPoint(this.rng, town.def.radius * 0.9, town.def.x, town.def.z);
-    return game.openPoint(this.rng, reach * 0.8, self.position.x, self.position.z);
+    return game.openPoint(this.rng, reach * 0.6, cx, cz);
   }
 
   private trackStuck(dt: number): void {

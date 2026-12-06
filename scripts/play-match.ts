@@ -10,7 +10,7 @@ import { RapierPhysics } from "../src/sim/physics";
 import { createRng } from "../src/sim/rng";
 
 /** Safety net: a match still going this long after the zone has closed is reported as stuck. */
-export const TIME_LIMIT = DROP.jumpAfter + ZONE_PHASES.reduce((sum, p) => sum + p.wait + p.shrink, 0) + 60;
+export const TIME_LIMIT = DROP.doorsOpenAfter + ZONE_PHASES.reduce((sum, p) => sum + p.wait + p.shrink, 0) + 60;
 
 /** The island a seed plays on, so a run of seeds covers every island. */
 export function mapForSeed(seed: number): MapDef {
@@ -38,6 +38,8 @@ export interface MatchResult {
   readonly headshots: number;
   /** Seconds from the jump until each fighter landed. */
   readonly fallTimes: number[];
+  /** Seconds into the match when each fighter jumped out of the dropship. */
+  readonly jumpTimes: number[];
 }
 
 /**
@@ -54,8 +56,14 @@ export function playMatch(playerDef: CharacterDef, seed: number, maxTime = TIME_
   let hits = 0;
   let headshots = 0;
   const fallTimes: number[] = [];
+  const jumpTimes: number[] = [];
+  const jumpedAt = new Map<number, number>();
   game.onEvent = (event) => {
-    if (event.kind === "land") fallTimes.push(game.time - DROP.jumpAfter);
+    if (event.kind === "jump") {
+      jumpedAt.set(event.fighter.id, game.time);
+      jumpTimes.push(game.time);
+    }
+    if (event.kind === "land") fallTimes.push(game.time - (jumpedAt.get(event.fighter.id) ?? 0));
     if (event.kind !== "hit") return;
     hits++;
     if (event.zone === "head") headshots++;
@@ -67,5 +75,5 @@ export function playMatch(playerDef: CharacterDef, seed: number, maxTime = TIME_
     });
     game.step(SIM_STEP);
   }
-  return { game, hits, headshots, fallTimes };
+  return { game, hits, headshots, fallTimes, jumpTimes };
 }

@@ -28,6 +28,7 @@ interface MatchSummary {
   weaponPicks: string[];
   powerPicks: string[];
   fallTimes: number[];
+  jumpTimes: number[];
   /** True if the match was still going at the time limit: a bug, since the zone closes fully. */
   timedOut: boolean;
   picks: string[];
@@ -59,10 +60,10 @@ async function runRange({ from, to }: Range): Promise<MatchSummary[]> {
   for (let seed = from; seed <= to; seed++) {
     // The player's slot takes every gun and power in turn, like the bots' random picks.
     const loadout = { weapon: WEAPONS[(seed * 7) % WEAPONS.length]!, power: POWER_LIST[(seed * 3) % POWER_LIST.length]! };
-    const { game, hits, headshots, fallTimes } = playMatch(CHARACTERS[seed % CHARACTERS.length]!, seed, undefined, undefined, loadout);
+    const { game, hits, headshots, fallTimes, jumpTimes } = playMatch(CHARACTERS[seed % CHARACTERS.length]!, seed, undefined, undefined, loadout);
     const champion = game.aliveCount === 1 ? game.fighters.find((f) => f.alive) ?? null : null;
     summaries.push({
-      seed, map: mapForSeed(seed).name, hits, headshots, time: game.time, fallTimes,
+      seed, map: mapForSeed(seed).name, hits, headshots, time: game.time, fallTimes, jumpTimes,
       winner: champion?.def.name ?? null,
       winnerWeapon: champion?.weapon.name ?? null,
       winnerPower: champion?.power.name ?? null,
@@ -112,6 +113,11 @@ function report(matches: number, summaries: MatchSummary[], seconds: number): vo
   if (falls.length > 0) {
     const average = falls.reduce((a, b) => a + b, 0) / falls.length;
     console.log(`\nThe drop: ${falls.length} landings, average ${average.toFixed(1)} s from the jump, longest ${Math.max(...falls).toFixed(1)} s`);
+  }
+  const jumps = summaries.flatMap((s) => s.jumpTimes);
+  if (jumps.length > 0) {
+    const average = jumps.reduce((a, b) => a + b, 0) / jumps.length;
+    console.log(`Jumps from the dropship: average ${average.toFixed(1)} s into the match, from ${Math.min(...jumps).toFixed(1)} to ${Math.max(...jumps).toFixed(1)} s`);
   }
   console.log("\nAverage match length per island:");
   for (const def of MAPS) {

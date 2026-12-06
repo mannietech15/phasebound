@@ -1,4 +1,6 @@
+import { Vector3 } from "three";
 import { beforeAll, describe, expect, it } from "vitest";
+import { BotBrain } from "../src/bots/bot";
 import { characterById, POWERS, type CharacterDef, type Loadout } from "../src/characters";
 import * as C from "../src/config";
 import { MAPS, type MapDef } from "../src/maps";
@@ -8,6 +10,7 @@ import type { Fighter } from "../src/sim/fighter";
 import { Game } from "../src/sim/game";
 import { edgeRadius, islandFor, isPlayable } from "../src/sim/island";
 import { initPhysics, RapierPhysics } from "../src/sim/physics";
+import { createRng } from "../src/sim/rng";
 import { playMatch } from "../scripts/play-match";
 import { weaponById, type WeaponDef } from "../src/weapons";
 
@@ -351,15 +354,75 @@ describe("the drop", () => {
     for (let t = 0; t < seconds; t += C.SIM_STEP) game.step(C.SIM_STEP);
   }
 
-  it("everyone rides the ship, jumps together, and nobody can be hurt in the air", () => {
+  /** Steps until the doors open, then pushes the player out. */
+  function jumpPlayer(game: Game): void {
+    stepFor(game, C.DROP.doorsOpenAfter + 0.05);
+    game.player.controls.jump = true;
+    game.step(C.SIM_STEP);
+  }
+
+  it("the ship comes in over the sea and flies across the whole island", () => {
+    const game = dropMatch();
+    const flight = game.flight!;
+    const radius = game.island.zoneRadius;
+    // It starts out at sea, beyond the island's edge.
+    expect(Math.hypot(flight.start.x, flight.start.z)).toBeGreaterThan(radius);
+    expect(isPlayable(game.island, flight.start.x, flight.start.z)).toBe(false);
+    // And by the last call it has crossed most of the island.
+    const end = game.shipPosition(flight.lastCall, new Vector3());
+    expect(Math.hypot(end.x - flight.start.x, end.z - flight.start.z)).toBeGreaterThan(radius * 1.5);
+    game.dispose();
+  });
+
+  it("riders can't jump before the doors open, then jump whenever they choose", () => {
     const game = dropMatch();
     expect(game.phase).toBe("flight");
     expect(game.fighters.every((f) => f.sky === "ship")).toBe(true);
+    game.player.controls.jump = true;
+    game.step(C.SIM_STEP);
+    expect(game.player.sky).toBe("ship"); // doors still shut
+    stepFor(game, C.DROP.doorsOpenAfter + 1);
+    expect(game.doorsOpen).toBe(true);
+    expect(game.player.sky).toBe("ship"); // nobody is pushed out yet
+    game.player.controls.jump = true;
+    game.step(C.SIM_STEP);
+    expect(game.player.sky).toBe("dive");
+    expect(game.fighters.filter((f) => f.sky === "ship").length).toBe(game.fighters.length - 1);
+    game.dispose();
+  });
+
+  it("at the last call everyone still aboard is dropped, over the island", () => {
+    const game = dropMatch();
+    stepFor(game, game.flight!.lastCall + 0.1);
+    for (const f of game.fighters) {
+      expect(f.sky).not.toBe("ship");
+      expect(isPlayable(game.island, f.position.x, f.position.z)).toBe(true);
+    }
+    game.dispose();
+  });
+
+  it("bots jump at different points along the route, so they spread over the island", () => {
+    const game = dropMatch(7);
+    const rng = createRng(3);
+    const brains = game.fighters.map((f) => new BotBrain(f, rng));
+    const jumps: number[] = [];
+    game.onEvent = (event) => {
+      if (event.kind === "jump") jumps.push(game.time);
+    };
+    while (game.time < game.flight!.lastCall + 0.1) {
+      for (const brain of brains) brain.think(game, C.SIM_STEP);
+      game.step(C.SIM_STEP);
+    }
+    expect(jumps.length).toBe(game.fighters.length);
+    expect(Math.max(...jumps) - Math.min(...jumps)).toBeGreaterThan(4);
+    game.dispose();
+  });
+
+  it("nobody can be hurt aboard or in the air", () => {
+    const game = dropMatch();
     game.damage(game.player, 50, null, "test");
     expect(game.player.health).toBe(game.player.def.maxHealth);
-    stepFor(game, C.DROP.jumpAfter + 0.1);
-    expect(game.phase).toBe("battle");
-    expect(game.fighters.every((f) => f.sky === "dive")).toBe(true);
+    jumpPlayer(game);
     game.damage(game.player, 50, null, "test");
     expect(game.player.health).toBe(game.player.def.maxHealth);
     game.dispose();
@@ -367,20 +430,23 @@ describe("the drop", () => {
 
   it("everyone lands on the island, and only then can be hurt", () => {
     const game = dropMatch();
-    stepFor(game, C.DROP.jumpAfter + 60);
+    stepFor(game, game.flight!.lastCall + 60);
     for (const f of game.fighters) {
       expect(f.sky).toBeNull();
       expect(isPlayable(game.island, f.position.x, f.position.z)).toBe(true);
       expect(f.position.y).toBeGreaterThan(C.ISLAND.waterLevel - C.ISLAND.wadeDepth);
     }
+    // (The zone may already have nibbled at someone who landed outside it.)
+    const before = game.player.health;
     game.damage(game.player, 10, null, "test");
-    expect(game.player.health).toBe(game.player.def.maxHealth - 10);
+    expect(game.player.health).toBeCloseTo(before - 10);
     game.dispose();
   });
 
   it("a dive falls fast; the parachute slows it to a glide", () => {
     const game = dropMatch();
-    stepFor(game, C.DROP.jumpAfter + 2.5);
+    jumpPlayer(game);
+    stepFor(game, 2.5);
     expect(game.player.sky).toBe("dive");
     expect(game.player.verticalSpeed).toBeLessThan(-C.DROP.diveFallSpeed * 0.9);
     game.player.controls.jump = true; // open it by choice
@@ -400,7 +466,8 @@ describe("the drop", () => {
         openedAt = game.physics.raycast(game.player.position, { x: 0, y: -1, z: 0 }, 400);
       }
     };
-    stepFor(game, C.DROP.jumpAfter + 30);
+    jumpPlayer(game);
+    stepFor(game, 30);
     expect(openedAt).not.toBeNull();
     // Opened within the auto-open height of whatever was below, but not absurdly low.
     expect(openedAt!).toBeLessThanOrEqual(C.DROP.autoOpenHeight + 0.1);
@@ -410,7 +477,7 @@ describe("the drop", () => {
 
   it("steering can't carry anyone off the island", () => {
     const game = dropMatch();
-    stepFor(game, C.DROP.jumpAfter);
+    stepFor(game, game.flight!.lastCall + 0.1);
     for (const f of game.fighters) f.controls.move.set(1, 0); // everyone heads east, forever
     stepFor(game, 60);
     for (const f of game.fighters) expect(isPlayable(game.island, f.position.x, f.position.z)).toBe(true);
