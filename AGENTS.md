@@ -20,15 +20,16 @@ This is a **browser game**, not a web app. It overrides the parent `Mannie Tech/
    music from Free Fire, Naruto or any other title, even renamed. Invent our own.
 2. **No downloaded assets without a licence that allows it.** Today every mesh is built in code.
    Any model, texture or sound added later needs its source and licence written in `ASSETS.md`.
-3. **Every tuning number lives in `src/config.ts` or `src/characters.ts`**, and every island's
-   shape, towns, colours and sky in `src/maps.ts`. No magic numbers in the game logic.
+3. **Every tuning number lives in `src/config.ts`, `src/characters.ts` or `src/weapons.ts`**,
+   and every island's shape, towns, colours, sky and clouds in `src/maps.ts`. No magic numbers
+   in the game logic.
 4. **Game rules stay out of rendering and input.** Code in `src/sim/`, `src/bots/` and `src/nav/` never
    touches the DOM and never creates meshes (three.js maths types like `Vector3` are fine), so
    `npm run sim` and the tests play whole matches in Node. Drawing lives in `src/view/`.
    The rules step at a fixed 60 Hz (`SIM_STEP`); never pass a frame time into `game.step()`.
-5. **Balance changes are measured.** After changing a fighter, a power or the bots, run
-   `npm run sim -- 300` and report the win rates. A match has 20 fighters, so a fair
-   fighter wins about 1 in 20 (5%).
+5. **Balance changes are measured.** After changing a fighter, a gun, a power or the bots, run
+   `npm run sim -- 300` and report the win rates (per fighter, gun and power). A match has 20
+   fighters, so a fair pick wins about 1 in 20 (5%).
 
 ## 2. Checks to run before every commit
 

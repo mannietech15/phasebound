@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { BotBrain } from "../src/bots/bot";
-import type { CharacterDef } from "../src/characters";
-import { SIM_STEP, ZONE_PHASES } from "../src/config";
+import type { CharacterDef, Loadout } from "../src/characters";
+import { DROP, SIM_STEP, ZONE_PHASES } from "../src/config";
 import { MAPS, type MapDef } from "../src/maps";
 import { Navigator } from "../src/nav/navigator";
 import { Game } from "../src/sim/game";
@@ -10,7 +10,7 @@ import { RapierPhysics } from "../src/sim/physics";
 import { createRng } from "../src/sim/rng";
 
 /** Safety net: a match still going this long after the zone has closed is reported as stuck. */
-export const TIME_LIMIT = ZONE_PHASES.reduce((sum, p) => sum + p.wait + p.shrink, 0) + 60;
+export const TIME_LIMIT = DROP.jumpAfter + ZONE_PHASES.reduce((sum, p) => sum + p.wait + p.shrink, 0) + 60;
 
 /** The island a seed plays on, so a run of seeds covers every island. */
 export function mapForSeed(seed: number): MapDef {
@@ -36,6 +36,8 @@ export interface MatchResult {
   readonly game: Game;
   readonly hits: number;
   readonly headshots: number;
+  /** Seconds from the jump until each fighter landed. */
+  readonly fallTimes: number[];
 }
 
 /**
@@ -43,24 +45,27 @@ export interface MatchResult {
  * the tests. `initPhysics()` and `initNavigation()` must have been awaited first. The caller
  * disposes the game.
  */
-export function playMatch(playerDef: CharacterDef, seed: number, maxTime = TIME_LIMIT, map = mapForSeed(seed)): MatchResult {
-  const game = new Game(playerDef, seed, new RapierPhysics(), islandFor(map));
+export function playMatch(playerDef: CharacterDef, seed: number, maxTime = TIME_LIMIT, map = mapForSeed(seed),
+  loadout?: Loadout): MatchResult {
+  const game = new Game(playerDef, seed, new RapierPhysics(), islandFor(map), loadout ? { loadout } : {});
   const nav = navigatorFor(map);
   const rng = createRng(seed ^ 0x5eed);
   const brains = game.fighters.map((f) => new BotBrain(f, rng, nav));
   let hits = 0;
   let headshots = 0;
+  const fallTimes: number[] = [];
   game.onEvent = (event) => {
+    if (event.kind === "land") fallTimes.push(game.time - DROP.jumpAfter);
     if (event.kind !== "hit") return;
     hits++;
     if (event.zone === "head") headshots++;
   };
   // The match ends here only when one fighter is left: the player dying doesn't stop it.
-  while (game.phase === "battle" && game.time < maxTime) {
+  while (game.phase !== "over" && game.time < maxTime) {
     brains.forEach((brain, i) => {
       if (game.fighters[i]!.alive) brain.think(game, SIM_STEP);
     });
     game.step(SIM_STEP);
   }
-  return { game, hits, headshots };
+  return { game, hits, headshots, fallTimes };
 }

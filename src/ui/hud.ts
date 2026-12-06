@@ -1,3 +1,4 @@
+import { DROP } from "../config";
 import type { Game, KillEvent } from "../sim/game";
 
 function el<T extends HTMLElement>(id: string): T {
@@ -16,6 +17,7 @@ export class Hud {
   hideAll(): void {
     this.end.hidden = true;
     this.hud.hidden = true;
+    document.body.classList.remove("in-sky");
   }
 
   startMatch(game: Game): void {
@@ -23,22 +25,58 @@ export class Hud {
     this.hud.hidden = false;
     this.shownKills = 0;
     el("feed").replaceChildren();
-    el("who").textContent = `${game.player.def.name}, ${game.player.def.element}`;
-    el("power-name").textContent = game.player.def.power.name;
+    el("who").textContent = `${game.player.def.name} · ${game.player.weapon.name}`;
+    el("power-name").textContent = game.player.power.name;
     el("map-name").textContent = game.island.def.name;
   }
 
-  update(game: Game, pointerLocked: boolean): void {
+  /**
+   * `altitude` is the player's height above the ground while in the air (null on the ground);
+   * `touch` picks the wording of the drop hints.
+   */
+  update(game: Game, pointerLocked: boolean, altitude: number | null, touch: boolean): void {
     const { player, zone } = game;
     el("alive").textContent = `${game.aliveCount} alive`;
     const status = zone.status();
     el("zone").textContent = status.seconds > 0 ? `${status.label} ${Math.ceil(status.seconds)} s` : status.label;
     el("health").style.width = `${(player.health / player.def.maxHealth) * 100}%`;
-    const cooldown = player.def.power.cooldown;
+    const cooldown = player.power.cooldown;
     el("power-ready").style.width = `${(1 - player.powerCooldown / cooldown) * 100}%`;
     el("hint").hidden = pointerLocked;
     el("zone-warning").hidden = !player.alive || zone.contains(player.position.x, player.position.z);
     while (this.shownKills < game.kills.length) this.addKill(game.kills[this.shownKills++]!);
+    this.updateDrop(game, altitude, touch);
+  }
+
+  /** The countdown aboard the dropship, then the altimeter and parachute hints on the way down. */
+  private updateDrop(game: Game, altitude: number | null, touch: boolean): void {
+    const { player, flight } = game;
+    const sky = player.alive ? player.sky : null;
+    const drop = el("drop");
+    document.body.classList.toggle("in-sky", sky !== null);
+    drop.hidden = sky === null;
+    if (sky === null) return;
+    drop.dataset.stage = sky;
+    let title: string;
+    let detail: string;
+    if (sky === "ship") {
+      const left = Math.max(0, Math.ceil((flight?.jumpTime ?? 0) - game.time));
+      title = left > 0 ? `Doors open in ${left}` : "Doors open";
+      detail = `${game.fighters.length} fighters aboard the Cindral`;
+    } else if (sky === "dive") {
+      title = "Freefall";
+      const open = touch ? "Tap the parachute button" : "Press Space";
+      detail = `${open} to open your parachute. It opens by itself at ${DROP.autoOpenHeight} m.`;
+    } else {
+      title = "Parachute open";
+      detail = touch ? "Steer with the stick to where you want to land." : "Steer with W A S D to where you want to land.";
+    }
+    el("drop-title").textContent = title;
+    el("drop-detail").textContent = detail;
+    const height = Math.max(0, Math.round(altitude ?? DROP.altitude));
+    el("altitude").textContent = `${height} m`;
+    el("altitude-fill").style.height = `${Math.min(100, (height / DROP.altitude) * 100)}%`;
+    el("altitude-open").style.bottom = `${(DROP.autoOpenHeight / DROP.altitude) * 100}%`;
   }
 
   showEnd(game: Game): void {
@@ -54,6 +92,7 @@ export class Hud {
     this.end.classList.toggle("won", won);
     this.end.hidden = false;
     this.hud.hidden = true;
+    document.body.classList.remove("in-sky");
   }
 
   private addKill(kill: KillEvent): void {

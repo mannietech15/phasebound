@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { BotBrain } from "./bots/bot";
-import { CHARACTERS, characterById, type CharacterDef } from "./characters";
-import { CAMERA, DEMO_MAX_SKIP, DEMO_MAX_SPEED, LOBBY, MAX_FRAME_TIME, QUALITY, SIM_STEP, TOUCH } from "./config";
+import { CHARACTERS, characterById, type CharacterDef, defaultLoadout, type Loadout, POWER_LIST } from "./characters";
+import { CAMERA, DEMO_MAX_SKIP, DEMO_MAX_SPEED, DROP, DROP_VIEW, LOBBY, MAX_FRAME_TIME, QUALITY, SIM_STEP, TOUCH } from "./config";
 import { Input } from "./input/input";
 import { prefersTouch, TouchControls } from "./input/touch";
 import { MAPS, type MapDef } from "./maps";
@@ -19,13 +19,15 @@ import { type BodyModel, loadBodyModel } from "./view/body-model";
 import { GameView } from "./view/game-view";
 import { LobbyView } from "./view/lobby-view";
 import { chooseQuality, qualityNames, saveQuality } from "./view/quality";
+import { weaponById } from "./weapons";
 
 /**
  * `?demo=kael` starts a match straight away with a bot playing your fighter. It's an attract
  * mode, and it's also how the game is played automatically in tests and screenshots.
  * `&map=verge` picks the island, `&seed=5` repeats a match, `&skip=30` jumps ahead,
  * `&speed=4` plays faster, `&debug=1` shows performance numbers,
- * `&quality=low|medium|high` picks the graphics preset, `&touch=1` shows the phone controls.
+ * `&quality=low|medium|high` picks the graphics preset, `&touch=1` shows the phone controls,
+ * `&gun=longwatch&power=heal` picks the demo fighter's loadout.
  */
 const params = new URLSearchParams(location.search);
 const demoId = params.get("demo");
@@ -74,7 +76,7 @@ const navigators = new Map<string, Navigator | null>();
 /** Human body models by name. A fighter whose model is missing is drawn with simple shapes. */
 const bodies = new Map<string, BodyModel>();
 /** What the player last deployed with, for "Play again". */
-let lastPick: { fighter: CharacterDef; map: MapDef } | null = null;
+let lastPick: { fighter: CharacterDef; map: MapDef; loadout: Loadout } | null = null;
 
 // ── The intro screen, also used while loading ──────────────────────────────────────────────
 const intro = element("intro", HTMLElement);
@@ -116,11 +118,11 @@ async function navigatorFor(map: MapDef): Promise<Navigator | null> {
   return nav;
 }
 
-async function startMatch(fighter: CharacterDef, map: MapDef): Promise<void> {
+async function startMatch(fighter: CharacterDef, map: MapDef, loadout: Loadout): Promise<void> {
   if (!createPhysics) return;
   // Must run straight from the tap, before any waiting, or the browser refuses.
   if (touchMode && !demoId) void goFullscreenLandscape();
-  lastPick = { fighter, map };
+  lastPick = { fighter, map, loadout };
   lobby?.setBusy(true);
   hud.hideAll();
   showStatus(`Deploying to ${map.name}`, 0.2);
@@ -133,7 +135,7 @@ async function startMatch(fighter: CharacterDef, map: MapDef): Promise<void> {
   game?.dispose();
   view = null;
   const seed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Math.floor(Math.random() * 1e9);
-  const current = new Game(fighter, seed, createPhysics(), islandFor(map));
+  const current = new Game(fighter, seed, createPhysics(), islandFor(map), { loadout });
   game = current;
   const botRng = createRng(seed ^ 0x5eed);
   brains = new Map();
@@ -142,25 +144,32 @@ async function startMatch(fighter: CharacterDef, map: MapDef): Promise<void> {
   }
   cameraYaw = current.player.yaw;
   cameraPitch = CAMERA.startPitch;
+  cameraMode = null;
   accumulator = 0;
   buzzedKills = 0;
   // Demo only: `&skip=30` simulates the first 30 seconds instantly (for screenshots).
   const skip = demoId ? Math.min(Number(params.get("skip")) || 0, DEMO_MAX_SKIP) : 0;
   for (let t = 0; t < skip && !current.isOver; t += SIM_STEP) stepOnce(current);
+  // Skipped past the jump: look down as a diver would.
+  if (current.player.sky === "dive" || current.player.sky === "chute") cameraPitch = DROP_VIEW.jumpPitch;
   showStatus(`Deploying to ${map.name}`, 0.8);
   await nextPaint();
   // Created after the skip, so the skipped seconds don't leave a pile of sparks and flashes.
   view = new GameView(current, quality, bodies, renderer);
+  camera.fov = CAMERA.fov;
+  camera.updateProjectionMatrix();
+  cameraBlend = 1;
   view.setViewport(renderer.domElement.height, CAMERA.fov);
   renderer.toneMappingExposure = map.sky.exposure;
   const drawEvent = current.onEvent;
   current.onEvent = (event) => {
     drawEvent?.(event);
     buzz(current, event);
+    followDrop(current, event);
   };
   lobby?.hide();
   hud.startMatch(current);
-  touch?.setPower(current.player.def.power.kind);
+  touch?.setPower(current.player.power.kind);
   // In demo mode a bot plays; `&touch=1` still shows the controls, to look at them.
   touch?.show(!demoId || params.get("touch") === "1");
   document.body.classList.add("playing");
@@ -186,6 +195,12 @@ async function goFullscreenLandscape(): Promise<void> {
 function buzz(current: Game, event: GameEvent): void {
   if (!touchMode || !("vibrate" in navigator)) return;
   if (event.kind === "hurt" && event.target === current.player) navigator.vibrate(TOUCH.hurtBuzz);
+}
+
+/** Tips the camera down to the ground when you jump, and level again when you land. */
+function followDrop(current: Game, event: GameEvent): void {
+  if (event.kind === "jump") cameraPitch = DROP_VIEW.jumpPitch;
+  if (event.kind === "land" && event.fighter === current.player) cameraPitch = CAMERA.startPitch;
 }
 
 function backToLobby(): void {
@@ -217,7 +232,7 @@ function readPlayerControls(current: Game, currentView: GameView): void {
   const finger = touch?.takeLook() ?? { x: 0, y: 0 };
   cameraYaw -= mouse.x * CAMERA.mouseSensitivity + finger.x * TOUCH.lookSensitivity;
   cameraPitch = THREE.MathUtils.clamp(
-    cameraPitch - mouse.y * CAMERA.mouseSensitivity - finger.y * TOUCH.lookSensitivity, CAMERA.minPitch, CAMERA.maxPitch);
+    cameraPitch - mouse.y * CAMERA.mouseSensitivity - finger.y * TOUCH.lookSensitivity, minPitch(player), CAMERA.maxPitch);
 
   const forward = new THREE.Vector2(Math.sin(cameraYaw), Math.cos(cameraYaw));
   const right = new THREE.Vector2(-forward.y, forward.x);
@@ -265,6 +280,7 @@ const toEnemy = new THREE.Vector3();
  * can see is just off the crosshair, the camera eases onto them.
  */
 function assistAim(current: Game, frameTime: number): void {
+  if (current.player.inSky) return;
   let best: { yaw: number; pitch: number; off: number } | null = null;
   for (const enemy of current.fighters) {
     if (enemy.isPlayer || !enemy.alive) continue;
@@ -288,25 +304,88 @@ function assistAim(current: Game, frameTime: number): void {
 const pivot = new THREE.Vector3();
 const look = new THREE.Vector3();
 const back = new THREE.Vector3();
+const shipAt = new THREE.Vector3();
 
-/** Over the right shoulder, looking where the mouse points. `at` is the player's drawn position. */
-function placeCamera(current: Game, at: THREE.Vector3): void {
+/** In the air you may look further down, to pick a landing spot. */
+function minPitch(fighter: Fighter): number {
+  return fighter.inSky ? DROP_VIEW.minPitch : CAMERA.minPitch;
+}
+
+type CameraMode = "ship" | "dive" | "chute" | "ground";
+let cameraMode: CameraMode | null = null;
+/** When the camera changes mode it glides from where it was: 0 just changed, 1 arrived. */
+let cameraBlend = 1;
+const blendFromPosition = new THREE.Vector3();
+const blendFromQuaternion = new THREE.Quaternion();
+
+/**
+ * Aboard the dropship the camera rides above and behind it, looking down over the island.
+ * Diving and under the parachute it follows the player from further back. On the ground it's
+ * over the right shoulder, looking where the mouse points. `at` is the player's drawn position.
+ */
+function placeCamera(current: Game, currentView: GameView, at: THREE.Vector3, alpha: number, frameTime: number): void {
+  const fighter = current.player;
   if (demoId) {
     // In demo mode the camera follows the bot's facing, smoothed so it doesn't jitter.
-    const { yaw } = current.player;
+    const { yaw } = fighter;
     const diff = Math.atan2(Math.sin(yaw - cameraYaw), Math.cos(yaw - cameraYaw));
     cameraYaw += diff * CAMERA.demoFollow;
   }
-  look.set(Math.sin(cameraYaw) * Math.cos(cameraPitch), Math.sin(cameraPitch), Math.cos(cameraYaw) * Math.cos(cameraPitch));
-  const right = new THREE.Vector3(-Math.cos(cameraYaw), 0, Math.sin(cameraYaw));
-  pivot.copy(at).add(new THREE.Vector3(0, CAMERA.pivotHeight, 0)).addScaledVector(right, CAMERA.shoulderOffset);
-  // Pull the camera in when a wall or ceiling is between it and the player, so you never
-  // look at the inside of a wall.
-  back.copy(look).negate();
-  const blocked = current.physics.raycast(pivot, back, CAMERA.distance + CAMERA.wallGap);
-  const distance = blocked === null ? CAMERA.distance : Math.max(CAMERA.minDistance, blocked - CAMERA.wallGap);
-  camera.position.copy(pivot).addScaledVector(back, distance);
-  camera.lookAt(pivot.add(look));
+  const ship = fighter.sky === "ship" ? currentView.shipPosition(alpha, shipAt) : null;
+  const mode: CameraMode = ship ? "ship" : fighter.alive && fighter.sky ? (fighter.sky === "dive" ? "dive" : "chute") : "ground";
+  if (cameraMode !== null && mode !== cameraMode) {
+    blendFromPosition.copy(camera.position);
+    blendFromQuaternion.copy(camera.quaternion);
+    cameraBlend = 0;
+  }
+  cameraMode = mode;
+  cameraPitch = THREE.MathUtils.clamp(cameraPitch, minPitch(fighter), CAMERA.maxPitch);
+
+  if (ship) {
+    look.set(Math.sin(cameraYaw) * Math.cos(DROP_VIEW.shipPitch), Math.sin(DROP_VIEW.shipPitch), Math.cos(cameraYaw) * Math.cos(DROP_VIEW.shipPitch));
+    camera.position.copy(ship).addScaledVector(look, -DROP_VIEW.shipDistance);
+    // Aim a little past the ship, so it sits low in the picture with the island ahead.
+    camera.lookAt(pivot.copy(ship).addScaledVector(look, 30));
+  } else {
+    look.set(Math.sin(cameraYaw) * Math.cos(cameraPitch), Math.sin(cameraPitch), Math.cos(cameraYaw) * Math.cos(cameraPitch));
+    back.copy(look).negate();
+    if (mode === "ground") {
+      const right = new THREE.Vector3(-Math.cos(cameraYaw), 0, Math.sin(cameraYaw));
+      pivot.copy(at).add(new THREE.Vector3(0, CAMERA.pivotHeight, 0)).addScaledVector(right, CAMERA.shoulderOffset);
+      // Pull the camera in when a wall or ceiling is between it and the player, so you never
+      // look at the inside of a wall.
+      const blocked = current.physics.raycast(pivot, back, CAMERA.distance + CAMERA.wallGap);
+      const distance = blocked === null ? CAMERA.distance : Math.max(CAMERA.minDistance, blocked - CAMERA.wallGap);
+      camera.position.copy(pivot).addScaledVector(back, distance);
+    } else {
+      // In open air there's nothing to pull in for: a fixed distance, centred on the body.
+      pivot.copy(at).add(new THREE.Vector3(0, mode === "chute" ? DROP_VIEW.chutePivot : CAMERA.pivotHeight, 0));
+      camera.position.copy(pivot).addScaledVector(back, mode === "chute" ? DROP_VIEW.chuteDistance : DROP_VIEW.diveDistance);
+    }
+    camera.lookAt(pivot.add(look));
+  }
+
+  if (cameraBlend < 1) {
+    cameraBlend = Math.min(1, cameraBlend + frameTime * DROP_VIEW.blendRate);
+    const t = cameraBlend * cameraBlend * (3 - 2 * cameraBlend);
+    camera.position.lerpVectors(blendFromPosition, camera.position, t);
+    camera.quaternion.slerpQuaternions(blendFromQuaternion, camera.quaternion, t);
+  }
+  // A wider lens in freefall makes the speed felt.
+  const fov = mode === "dive" ? DROP_VIEW.diveFov : CAMERA.fov;
+  if (Math.abs(camera.fov - fov) > 0.05) {
+    camera.fov += (fov - camera.fov) * Math.min(1, frameTime * DROP_VIEW.blendRate);
+    camera.updateProjectionMatrix();
+    currentView.setViewport(renderer.domElement.height, camera.fov);
+  }
+}
+
+const DOWN = new THREE.Vector3(0, -1, 0);
+
+/** The player's height above whatever is under them (m), or null on the ground. */
+function altitude(current: Game, at: THREE.Vector3): number | null {
+  if (!current.player.inSky) return null;
+  return current.physics.raycast(at, DOWN, DROP.altitude * 2) ?? at.y;
 }
 
 function resize(): void {
@@ -317,7 +396,7 @@ function resize(): void {
   camera.updateProjectionMatrix();
   lobbyView?.resize();
   // Particle sizes are in metres, which depends on the canvas height in pixels.
-  view?.setViewport(renderer.domElement.height, CAMERA.fov);
+  view?.setViewport(renderer.domElement.height, camera.fov);
 }
 
 const clock = new THREE.Clock();
@@ -340,7 +419,10 @@ function frame(): void {
       if (touch) assistAim(current, frameTime);
       readPlayerControls(current, view);
     }
-    if (touch) touch.setPowerReady(1 - current.player.powerCooldown / current.player.def.power.cooldown);
+    if (touch) {
+      touch.setPowerReady(1 - current.player.powerCooldown / current.player.power.cooldown);
+      touch.setSky(current.player.alive ? current.player.sky : null);
+    }
     if (current.player.kills > buzzedKills) {
       buzzedKills = current.player.kills;
       if (touchMode && "vibrate" in navigator) navigator.vibrate([...TOUCH.killBuzz]);
@@ -368,9 +450,9 @@ function frame(): void {
   }
   const alpha = Math.min(1, accumulator / SIM_STEP);
   drawnPlayer.lerpVectors(current.player.previousPosition, current.player.position, alpha);
-  placeCamera(current, drawnPlayer);
+  placeCamera(current, view, drawnPlayer, alpha, frameTime);
   view.sync(alpha, frameTime, camera);
-  hud.update(current, input.locked || demoId !== null || touchMode);
+  hud.update(current, input.locked || demoId !== null || touchMode, altitude(current, drawnPlayer), touchMode);
   renderer.render(view.scene, camera);
   debug?.frame(frameTime, steps, { bullets: current.bullets.length, alive: current.aliveCount });
 }
@@ -392,7 +474,7 @@ function setUpQualityPicker(): void {
 
 function setUpLobby(): void {
   lobbyView = new LobbyView(renderer, CHARACTERS, bodies, quality);
-  const lobbyUi = new Lobby(lobbyView, () => void startMatch(lobbyUi.fighter, lobbyUi.island));
+  const lobbyUi = new Lobby(lobbyView, () => void startMatch(lobbyUi.fighter, lobbyUi.island, lobbyUi.loadout));
   lobby = lobbyUi;
   canvas.addEventListener("click", (e) => {
     if (!lobbyUi.visible) return;
@@ -431,14 +513,19 @@ async function boot(): Promise<void> {
     return;
   }
   element("again", HTMLButtonElement).addEventListener("click", () => {
-    if (lastPick) void startMatch(lastPick.fighter, lastPick.map);
+    if (lastPick) void startMatch(lastPick.fighter, lastPick.map, lastPick.loadout);
   });
   element("change", HTMLButtonElement).addEventListener("click", backToLobby);
   renderer.setAnimationLoop(frame);
 
   if (demoId) {
     const fighter = characterById(demoId) ?? CHARACTERS[0]!;
-    await startMatch(fighter, demoMap ?? MAPS[0]!);
+    const signature = defaultLoadout(fighter);
+    const loadout: Loadout = {
+      weapon: weaponById(params.get("gun") ?? "") ?? signature.weapon,
+      power: POWER_LIST.find((p) => p.kind === params.get("power")) ?? signature.power,
+    };
+    await startMatch(fighter, demoMap ?? MAPS[0]!, loadout);
     return;
   }
   showStatus("Ready", 1);

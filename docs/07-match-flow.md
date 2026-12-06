@@ -7,8 +7,8 @@ defines that sequence exactly. Every number is a starting value in config.
 ```
  LOBBY ──────▶ FLIGHT ──────▶ DROP ──────────────────────────────▶ BATTLE ─────▶ OVER
  inside the     ship crosses    floor gates open                     zone timer     last one
- docked ship,   the island,     ├ parachute opens at once             already        standing
- nobody can     8 s countdown   ├ glide down, steer, dive or brake    running
+ docked ship,   the island,     ├ freefall dive, steer                already        standing
+ nobody can     3 s countdown   ├ parachute: Space, or itself at 75 m running
  be hurt                        └ land, weapon up
 ```
 
@@ -57,20 +57,33 @@ fighting before anyone can shoot.
 | Flight path | A straight line across the island at a random angle (seeded), so drops land somewhere new each match. Shown on the holo-table and the map |
 | Altitude | 260 m, higher than the tallest tower (about 180 m) |
 | Speed | 35 m/s |
-| Time to drop | **8 s** after the ship starts moving. A big countdown is shown |
+| Time to drop | **3 s** after the ship starts moving (D9, changed by the owner). A countdown is shown |
 | Damage | Still off |
-| What you see | The island scrolling by under the glass floor and through the skylight |
+| What you see | Built so far: the camera rides above and behind the ship, looking down over the island, through a cloud layer that the ship's route passes through. The interior is still to come |
 
 ## 3 · Drop
 
-At 8 s the drop gates open and **every fighter falls at the same moment**. The gates are
+At 3 s the drop gates open and **every fighter falls at the same moment**. The gates are
 spread along the hall, so fighters fall from slightly different spots, but the real
 spread comes from steering.
 
+### Freefall (dive)
+
+**Changed by the owner (D9):** everyone first dives head first, like a skydiver.
+
+| Rule | Value (`DROP` in `src/config.ts`) |
+| --- | --- |
+| Fall | Speeds up to 42 m/s |
+| Steering | Up to 18 m/s sideways, relative to where the camera looks |
+| Opening | Space (or the parachute button on a phone) opens the canopy any time |
+| Auto-open | 75 m above whatever is below (a downward ray), if you haven't opened it |
+| Camera | Behind and above the diver, tipped down to the ground, a wider lens, wind streaks |
+| Bots | Pick a landing spot (a town 75% of the time); 30% open early, the rest wait for the auto-open |
+
 ### Parachute (glide down)
 
-**Decided by the owner (D9):** the parachute opens the moment you leave the ship. There's no
-freefall stage and no button to press.
+The table below is the original spec; the built version is simpler for now: the canopy
+unfurls over 0.7 s, the fall eases to 6.5 m/s, and you steer at up to 11 m/s with W A S D.
 
 | Rule | Value |
 | --- | --- |
@@ -94,7 +107,7 @@ freefall stage and no button to press.
 ## 4 · Battle
 
 Normal rules ([03-movement-and-controls.md](03-movement-and-controls.md)). Every fighter
-lands with a sidearm. Better weapons are found in buildings (P6).
+lands with the gun picked in the lobby (D7). Better weapons are found in buildings (P6).
 
 ## 5 · Over
 

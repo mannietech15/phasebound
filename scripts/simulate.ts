@@ -10,7 +10,8 @@
  */
 import { availableParallelism } from "node:os";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
-import { CHARACTERS } from "../src/characters";
+import { CHARACTERS, POWER_LIST } from "../src/characters";
+import { WEAPONS } from "../src/weapons";
 import { MAPS } from "../src/maps";
 import { initNavigation } from "../src/nav/navigator";
 import { initPhysics } from "../src/sim/physics";
@@ -20,8 +21,13 @@ import { mapForSeed, playMatch, TIME_LIMIT } from "./play-match";
 interface MatchSummary {
   seed: number;
   map: string;
-  /** The winner's fighter name, or null for a draw. */
+  /** The winner's fighter, gun and power, or null for a draw. */
   winner: string | null;
+  winnerWeapon: string | null;
+  winnerPower: string | null;
+  weaponPicks: string[];
+  powerPicks: string[];
+  fallTimes: number[];
   /** True if the match was still going at the time limit: a bug, since the zone closes fully. */
   timedOut: boolean;
   picks: string[];
@@ -51,10 +57,17 @@ async function runRange({ from, to }: Range): Promise<MatchSummary[]> {
   await initNavigation();
   const summaries: MatchSummary[] = [];
   for (let seed = from; seed <= to; seed++) {
-    const { game, hits, headshots } = playMatch(CHARACTERS[seed % CHARACTERS.length]!, seed);
-    const winner = game.aliveCount === 1 ? game.fighters.find((f) => f.alive)?.def.name ?? null : null;
+    // The player's slot takes every gun and power in turn, like the bots' random picks.
+    const loadout = { weapon: WEAPONS[(seed * 7) % WEAPONS.length]!, power: POWER_LIST[(seed * 3) % POWER_LIST.length]! };
+    const { game, hits, headshots, fallTimes } = playMatch(CHARACTERS[seed % CHARACTERS.length]!, seed, undefined, undefined, loadout);
+    const champion = game.aliveCount === 1 ? game.fighters.find((f) => f.alive) ?? null : null;
     summaries.push({
-      seed, map: mapForSeed(seed).name, winner, hits, headshots, time: game.time,
+      seed, map: mapForSeed(seed).name, hits, headshots, time: game.time, fallTimes,
+      winner: champion?.def.name ?? null,
+      winnerWeapon: champion?.weapon.name ?? null,
+      winnerPower: champion?.power.name ?? null,
+      weaponPicks: game.fighters.map((f) => f.weapon.name),
+      powerPicks: game.fighters.map((f) => f.power.name),
       timedOut: game.aliveCount > 1 && game.time >= TIME_LIMIT,
       picks: game.fighters.map((f) => f.def.name),
       causes: game.kills.map((k) => k.cause),
@@ -83,11 +96,22 @@ function report(matches: number, summaries: MatchSummary[], seconds: number): vo
   }
   console.log(`${matches} matches, average length ${(totalTime / matches).toFixed(0)} s, draws ${draws}`);
   console.log(`Simulated in ${seconds.toFixed(1)} s (${(totalTime / seconds).toFixed(0)}x real time)`);
-  console.log("\nWin rate per fighter (wins / times picked):");
-  for (const def of CHARACTERS) {
-    const w = wins.get(def.name) ?? 0;
-    const p = picks.get(def.name) ?? 0;
-    console.log(`  ${def.name.padEnd(5)} ${String(w).padStart(4)} / ${String(p).padStart(4)}  ${((100 * w) / p).toFixed(1)}%`);
+  const rates = (title: string, names: readonly string[], winnerOf: (s: MatchSummary) => string | null,
+    picksOf: (s: MatchSummary) => readonly string[]): void => {
+    console.log(`\nWin rate per ${title} (wins / times picked):`);
+    for (const name of names) {
+      const w = summaries.filter((s) => winnerOf(s) === name).length;
+      const p = summaries.reduce((sum, s) => sum + picksOf(s).filter((n) => n === name).length, 0);
+      console.log(`  ${name.padEnd(11)} ${String(w).padStart(4)} / ${String(p).padStart(4)}  ${((100 * w) / Math.max(p, 1)).toFixed(1)}%`);
+    }
+  };
+  rates("fighter", CHARACTERS.map((c) => c.name), (s) => s.winner, (s) => s.picks);
+  rates("gun", WEAPONS.map((w) => w.name), (s) => s.winnerWeapon, (s) => s.weaponPicks);
+  rates("power", POWER_LIST.map((p) => p.name), (s) => s.winnerPower, (s) => s.powerPicks);
+  const falls = summaries.flatMap((s) => s.fallTimes);
+  if (falls.length > 0) {
+    const average = falls.reduce((a, b) => a + b, 0) / falls.length;
+    console.log(`\nThe drop: ${falls.length} landings, average ${average.toFixed(1)} s from the jump, longest ${Math.max(...falls).toFixed(1)} s`);
   }
   console.log("\nAverage match length per island:");
   for (const def of MAPS) {

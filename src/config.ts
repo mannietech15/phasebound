@@ -124,12 +124,9 @@ export const HITBOX = {
 export const HEADSHOT_MULTIPLIER = 1.75;
 
 // ── Shooting ────────────────────────────────────────────────────────────────────────────────
-export const BULLET_SPEED = 70;
-export const BULLET_DAMAGE = 9;
-export const BULLET_LIFETIME = 0.9;
-export const PLAYER_FIRE_INTERVAL = 0.2;
+// Each gun's damage, fire rate, spread and range live in src/weapons.ts.
 /** Bots fire slower and less accurately than you, so a fair player can win. */
-export const BOT_FIRE_INTERVAL = 0.36;
+export const BOT_FIRE_SLOWDOWN = 1.8;
 export const BOT_AIM_SPREAD = 0.07;
 /** Where bullets leave the gun: ahead of the fighter, to the right, at chest height. */
 export const MUZZLE = { forward: 0.85, right: 0.4, height: 1.2 } as const;
@@ -155,7 +152,7 @@ export const WALL_SINK_DEPTH = 0.6;
 export const WALL_RISE_TIME = 0.15;
 export const WALL_SINK_TIME = 0.3;
 export const NOVA_RADIUS = 6.5;
-export const NOVA_DAMAGE = 40;
+export const NOVA_DAMAGE = 34;
 /** At the edge of the ring the nova deals this share less than at its centre. */
 export const NOVA_EDGE_FALLOFF = 0.4;
 export const NOVA_KNOCKBACK = 3.5;
@@ -184,8 +181,6 @@ export const BOT = {
   sight: 40,
   /** Enemies this close are hunted even when hidden behind cover. */
   hearing: 14,
-  /** Bots shoot only at targets nearer than this. */
-  fireRange: 38,
   /** Seconds between target choices. */
   thinkInterval: 0.3,
   /** Pause after spotting someone before shooting, in seconds. */
@@ -193,8 +188,8 @@ export const BOT = {
   /** Seconds between strafe direction changes. */
   strafeSwitch: { min: 0.8, max: 2.2 },
   strafeWeight: 0.8,
-  /** Preferred fighting distance, and when to back off. */
-  keepDistance: 15,
+  /** Preferred fighting distance as a share of the gun's engage range, and when to back off. */
+  keepShare: 0.38,
   backOffDistance: 7,
   /** Vex rushes in for Ember Nova when the power is nearly ready and the target is close. */
   rushDistance: 4,
@@ -235,6 +230,9 @@ export const BOT = {
   novaMargin: 0.5,
   /** Only counts as stuck while asking to move at least this hard (0 to 1). */
   stuckMinInput: 0.5,
+  /** In the drop: share of bots that aim for a town, and the distance (m) at which they ease off steering. */
+  townLandingChance: 0.75,
+  landingEase: 25,
 } as const;
 
 // ── Bot navigation (docs/06-decisions.md, D6) ───────────────────────────────────────────────
@@ -273,6 +271,40 @@ export const NAV = {
   chaseRepathEvery: 0.8,
 } as const;
 
+// ── The flight and the drop (docs/07-match-flow.md) ──────────────────────────────────────────
+export const DROP = {
+  /** The dropship flies this high (m) and this fast (m/s). */
+  altitude: 260,
+  shipSpeed: 35,
+  /** Everyone jumps this many seconds after the match starts. */
+  jumpAfter: 3,
+  /** The jump point is picked within this share of the island's zone radius from the middle. */
+  jumpReach: 0.4,
+  /** Fighters leave from spots spread along the hull (m), and a little to each side. */
+  hullSpread: 50,
+  sideSpread: 6,
+  /** Diving: top fall speed (m/s), top steering speed and how quickly steering builds (m/s²). */
+  diveFallSpeed: 42,
+  diveSteerSpeed: 18,
+  diveSteerAccel: 14,
+  /** Under the canopy: fall speed, steering speed, and how long the canopy takes to open (s). */
+  chuteFallSpeed: 6.5,
+  chuteSteerSpeed: 11,
+  chuteSteerAccel: 8,
+  chuteOpenTime: 0.7,
+  /** The parachute opens by itself this high above whatever is below (ground or roof). */
+  autoOpenHeight: 75,
+  /** A fall stopped this long (s) on something too steep to stand on counts as landing. */
+  landStall: 0.25,
+  /** Nobody can steer closer than this to the edge wall while in the air. */
+  edgeMargin: 25,
+  /** Bots choose a landing spot within this distance of the jump point. */
+  botLandingReach: 200,
+  /** Share of bots that open their parachute early, and the height range they do it at. */
+  botEarlyChute: 0.3,
+  botEarlyHeight: { min: 110, max: 190 },
+} as const;
+
 // ── Camera and controls (browser only) ──────────────────────────────────────────────────────
 export const CAMERA = {
   fov: 70,
@@ -293,6 +325,81 @@ export const CAMERA = {
   demoFollow: 0.08,
   /** Aim at this distance when the crosshair points at the sky. */
   aimFallbackDistance: 80,
+} as const;
+
+/** Cameras and effects for the flight and the drop (view only). */
+export const DROP_VIEW = {
+  /** Riding the dropship: the camera is above and behind it, looking down over the island. */
+  shipDistance: 82,
+  shipPitch: -0.6,
+  /** Behind the diver, and further back under the parachute so the canopy fits in view. */
+  diveDistance: 8.5,
+  chuteDistance: 13,
+  chutePivot: 3,
+  /** Looking down is allowed further in the air, and the camera tips down when you jump. */
+  minPitch: -1.35,
+  jumpPitch: -0.8,
+  /** A wider lens while diving makes the speed felt. */
+  diveFov: 84,
+  /** How fast the camera eases between ship, dive, canopy and ground (per second). */
+  blendRate: 2.5,
+  /** The ship flies on after the jump; stop drawing it after this long (s). */
+  shipLinger: 40,
+  /**
+   * The island's fog thins at altitude so the island shows from the sky: the share left at
+   * `clearAbove`. Fog grows with the square of distance, so this barely touches the island
+   * 300 m below but must still hide the sea's edge at the camera's far limit (1800 m) on the
+   * least foggy island (density 0.0017): 0.65 does.
+   */
+  highFog: 0.65,
+  clearAbove: 200,
+  fullFogBelow: 50,
+  /** How much of the zone wall fades away seen from high up. */
+  zoneHighFade: 0.85,
+  /** Wind streaks rushing past a diver: faint, short, and never right in front of the lens. */
+  streaks: 40,
+  streakRadius: 7,
+  streakNearest: 2.5,
+  streakLength: 1.6,
+  streakOpacity: 0.14,
+} as const;
+
+/** The dropship, the Cindral (view only): a seed-pod hull with three floating rings. */
+export const DROPSHIP = {
+  length: 70,
+  radius: 7.5,
+  /** Height over width of the hull's cross-section: a little flattened. */
+  squash: 0.78,
+  hull: 0x2b272b,
+  seam: 0xff3326,
+  /** Distance of each ring from the middle (towards the tail, m) and its turn speed (rad/s). */
+  rings: [
+    { at: -6, spin: 0.5 },
+    { at: -17, spin: -0.7 },
+    { at: -27, spin: 0.9 },
+  ],
+  ringGap: 3.2,
+  /** The rings glow harder in the moments after the doors open (seconds of thrust). */
+  thrustTime: 4,
+} as const;
+
+/** The cloud layer (view only). Counts per quality preset are in QUALITY. */
+export const CLOUDS = {
+  /** Cloud bases and tops (m). The dropship flies at DROP.altitude, through them. */
+  low: 175,
+  high: 330,
+  /** Clouds cover a square this many island radii across from the middle. */
+  spread: 1.7,
+  /** Share of the cloud banks placed along the flight path, so the ship flies through them. */
+  onRoute: 0.3,
+  /** Puffs per bank, and a puff's size range (m). */
+  puffs: [5, 10],
+  size: [50, 130],
+  /** A puff fades out as the camera comes within this distance, so you fly through softly. */
+  fadeNear: 45,
+  /** Self-shadowing in the texture: higher is darker undersides. */
+  shadow: 2.6,
+  textureSize: 256,
 } as const;
 
 /** Phone and tablet controls (browser only). Sizes in CSS pixels. */
@@ -327,15 +434,15 @@ export const DEMO_MAX_SKIP = 240;
 export const QUALITY = {
   low: {
     label: "Low", maxPixelRatio: 1, renderScale: 0.75, antialias: false, shadowMapSize: 0, shadowArea: 0,
-    trees: 900, grass: 0, rocks: 160, terrainStride: 2, weather: 600, buildingShadows: false,
+    trees: 900, grass: 0, rocks: 160, terrainStride: 2, weather: 600, buildingShadows: false, clouds: 90,
   },
   medium: {
     label: "Medium", maxPixelRatio: 1.5, renderScale: 1, antialias: true, shadowMapSize: 2048, shadowArea: 70,
-    trees: 1800, grass: 12000, rocks: 320, terrainStride: 1, weather: 1500, buildingShadows: true,
+    trees: 1800, grass: 12000, rocks: 320, terrainStride: 1, weather: 1500, buildingShadows: true, clouds: 190,
   },
   high: {
     label: "High", maxPixelRatio: 2, renderScale: 1, antialias: true, shadowMapSize: 4096, shadowArea: 110,
-    trees: 3800, grass: 30000, rocks: 520, terrainStride: 1, weather: 3000, buildingShadows: true,
+    trees: 3800, grass: 30000, rocks: 520, terrainStride: 1, weather: 3000, buildingShadows: true, clouds: 280,
   },
 } as const;
 
@@ -391,18 +498,23 @@ export const WEATHER = {
 export const LOBBY = {
   /** How long the intro image shows before the lobby (seconds). */
   introSeconds: 3,
-  background: 0x07040a,
-  fogNear: 9,
-  fogFar: 34,
+  /** The room: a deep wine-black, lighter than pure black so the stage reads as a space. */
+  background: 0x1a0b10,
+  fogNear: 12,
+  fogFar: 44,
+  floor: 0x241418,
+  panel: 0x3a252b,
+  /** The red light wall behind the panels. */
+  backGlow: 0x8a1424,
   fov: 34,
   /** The camera, a little to the right so the info panel on the left doesn't cover anyone. */
-  cameraX: -1.3,
+  cameraX: -0.45,
   cameraHeight: 1.9,
   cameraDistance: 8.2,
   lookHeight: 1.15,
   /** On an upright phone: further back, aimed higher, so the fighter sits below the info panel. */
   portraitDistance: 10.5,
-  portraitLookHeight: 1.45,
+  portraitLookHeight: 1.85,
   /** The fighters stand round a turntable of this radius; the chosen one at the front. */
   ringRadius: 4.6,
   /** How quickly the turntable swings round (share per second). */
@@ -412,12 +524,20 @@ export const LOBBY = {
   gridCell: 2,
   sparks: 260,
   sparkHeight: 7,
-  bloomStrength: 0.7,
-  bloomRadius: 0.45,
-  bloomThreshold: 0.72,
-  /** Glow of the floor grid, and the room's fill light. */
-  gridGlow: 0.3,
-  ambient: 1.1,
+  /** Bloom only on what is brighter than the lit room: the red strips and glowing edges. */
+  bloomStrength: 0.5,
+  bloomRadius: 0.4,
+  bloomThreshold: 0.9,
+  /** Glow of the floor grid. */
+  gridGlow: 0.35,
+  /** Light: the soft environment, sky/ground fill, the warm key, the red rims, the stage spot. */
+  environment: 0.55,
+  ambient: 1.3,
+  keyLight: 1.3,
+  rimLight: 1.8,
+  spotLight: 70,
+  /** How far the front fighter turns (radians) to show the gun side-on in the Arsenal tab. */
+  gunProfileTurn: 1.15,
   /** Island thumbnails, in pixels. */
   thumbnailSize: 112,
 } as const;
@@ -477,6 +597,18 @@ export const RIFLE = {
 } as const satisfies Record<string, Point3>;
 
 /**
+ * Every gun's muzzle and support-hand point, in the gun's own space (origin at the pistol grip,
+ * +z down the barrel). The right hand always holds the grip, so `RIFLE.rightWrist` serves all.
+ */
+export const WEAPON_HOLD = {
+  talon: { muzzle: RIFLE.muzzle, leftWrist: RIFLE.leftWrist },
+  hornet: { muzzle: [0, 0.06, 0.4], leftWrist: [0.01, -0.1, 0.2] },
+  breaker: { muzzle: [0, 0.075, 0.74], leftWrist: [0.03, -0.035, 0.38] },
+  longwatch: { muzzle: [0, 0.07, 0.92], leftWrist: [0.035, -0.04, 0.33] },
+  lynx: { muzzle: [0, 0.075, 0.19], leftWrist: [0.035, -0.075, 0.03] },
+} as const satisfies Record<string, { muzzle: Point3; leftWrist: Point3 }>;
+
+/**
  * How the rifle is held, in the body's space (+z forward, +x the character's left). The arms
  * aren't animated directly: the hands are placed on the rifle and the elbows worked out from
  * there (two-bone inverse kinematics), so the grip always looks right.
@@ -508,6 +640,82 @@ export const RIFLE_HOLD = {
   /** How far a shot kicks the rifle back (metres) and how fast it settles (per second). */
   recoil: 0.06,
   recoilRecovery: 14,
+} as const;
+
+/**
+ * The body in the air (view only). Directions are in the body's own space before the dive
+ * tips it forward: +x is the fighter's left, +y up, +z forward. Angles in radians.
+ */
+export const SKY_POSE = {
+  /** Diving belly to the ground: the body tips forward around the hips by `diveTilt`. */
+  pivot: 1.0,
+  diveTilt: 1.35,
+  tiltRate: 4,
+  dive: {
+    upperArm: [0.8, 0.5, 0.15],
+    foreArm: [0.1, 1, 0.25],
+    palm: [0, 0, 1],
+    thigh: -0.3,
+    knee: 1.25,
+    toes: 0.7,
+    legSway: 0.05,
+    arch: -0.25,
+    look: -0.55,
+    hair: 1.1,
+    fingerCurl: 0.15,
+  },
+  chute: {
+    upperArm: [0.3, 0.92, 0.12],
+    foreArm: [0.05, 1, 0.1],
+    palm: [-1, 0, 0.2],
+    thigh: 0.18,
+    knee: 0.35,
+    toes: 0.45,
+    legSway: 0.14,
+    arch: 0.05,
+    look: 0.15,
+    hair: 0.5,
+    fingerCurl: 1.4,
+  },
+  /** Wind on the limbs: a fast small flutter, and a slow sway of the legs. */
+  flutter: 0.035,
+  flutterRate: 11,
+  swayRate: 1.4,
+  /** Where the gun rides on the back, and its tilt. */
+  slung: [0.02, 1.22, -0.19],
+  slungTilt: [-Math.PI / 2, 0, 0.55],
+} as const satisfies { dive: SkyLimbs; chute: SkyLimbs; slung: Point3; slungTilt: Point3 } & Record<string, unknown>;
+
+interface SkyLimbs {
+  upperArm: Point3;
+  foreArm: Point3;
+  palm: Point3;
+  thigh: number;
+  knee: number;
+  toes: number;
+  legSway: number;
+  arch: number;
+  look: number;
+  hair: number;
+  fingerCurl: number;
+}
+
+/** The parachute: a ram-air wing of cells in red and black with glowing seams (view only). */
+export const CANOPY = {
+  /** Width across the arc, depth front to back, thickness (m). */
+  span: 7.2,
+  chord: 2.7,
+  thickness: 0.32,
+  cells: 9,
+  /** How much the wing bends down at the tips (radians across the whole span). */
+  arc: 1.3,
+  /** Height of the middle of the wing above the feet, and how far forward it flies. */
+  height: 6.2,
+  forward: 0.35,
+  /** Where the lines meet the harness, either side of the chest (mirrored for the right). */
+  harness: [0.2, 1.45, 0],
+  cloth: 0xb3141f,
+  dark: 0x18131a,
 } as const;
 
 /** The run cycle, played from how far the fighter actually moved. */

@@ -36,21 +36,63 @@
         <label class="setting">Graphics <select id="quality"></select></label>
       </header>
 
-      <div class="fighter-panel">
-        <p class="eyebrow"><span id="fighter-count"></span> · Choose your fighter</p>
-        <h1 id="fighter-name"></h1>
-        <p id="fighter-element" class="element"></p>
-        <dl class="stats">
-          <div><dt>Health</dt><dd><span class="meter"><i id="stat-health"></i></span><b id="value-health"></b></dd></div>
-          <div><dt>Speed</dt><dd><span class="meter"><i id="stat-speed"></i></span><b id="value-speed"></b></dd></div>
-          <div><dt>Recharge</dt><dd><span class="meter"><i id="stat-recharge"></i></span><b id="value-recharge"></b></dd></div>
-        </dl>
-        <div class="power-card">
-          <kbd>Q</kbd>
-          <div>
-            <h2 id="power-title"></h2>
-            <p id="power-text"></p>
+      <div class="loadout-panel">
+        <div class="tabs" role="tablist" aria-label="Loadout">
+          <button id="tab-fighter" role="tab" type="button" aria-controls="pane-fighter"><i>01</i>Fighter</button>
+          <button id="tab-arsenal" role="tab" type="button" aria-controls="pane-arsenal"><i>02</i>Arsenal</button>
+          <button id="tab-power" role="tab" type="button" aria-controls="pane-power"><i>03</i>Power</button>
+          <button id="tab-island" role="tab" type="button" aria-controls="pane-island"><i>04</i>Island</button>
+        </div>
+
+        <div id="pane-fighter" class="pane" role="tabpanel" aria-labelledby="tab-fighter">
+          <p class="eyebrow"><span id="fighter-count"></span> · Choose your fighter</p>
+          <div class="fighter-head">
+            <span id="fighter-emblem" class="emblem" aria-hidden="true"></span>
+            <div>
+              <h1 id="fighter-name"></h1>
+              <p class="tags"><span id="fighter-role" class="tag"></span><span id="fighter-element" class="tag dim"></span></p>
+            </div>
           </div>
+          <p id="fighter-bio" class="bio"></p>
+          <dl class="stats">
+            <div><dt>Health</dt><dd><span class="meter"><i id="stat-health"></i></span><b id="value-health"></b></dd></div>
+            <div><dt>Speed</dt><dd><span class="meter"><i id="stat-speed"></i></span><b id="value-speed"></b></dd></div>
+          </dl>
+          <div class="signature">
+            <p class="label">Signature loadout</p>
+            <p id="signature-text"></p>
+            <button id="use-signature" class="small" type="button">Equip signature</button>
+          </div>
+        </div>
+
+        <div id="pane-arsenal" class="pane" role="tabpanel" aria-labelledby="tab-arsenal" hidden>
+          <p class="eyebrow">Arsenal · Any fighter can carry any gun</p>
+          <div id="weapon-list" class="choice-list" role="radiogroup" aria-label="Gun"></div>
+          <div class="detail">
+            <p id="weapon-blurb" class="bio"></p>
+            <dl class="stats">
+              <div><dt>Damage</dt><dd><span class="meter"><i id="stat-damage"></i></span><b id="value-damage"></b></dd></div>
+              <div><dt>Fire rate</dt><dd><span class="meter"><i id="stat-rate"></i></span><b id="value-rate"></b></dd></div>
+              <div><dt>Range</dt><dd><span class="meter"><i id="stat-range"></i></span><b id="value-range"></b></dd></div>
+              <div><dt>Handling</dt><dd><span class="meter"><i id="stat-handling"></i></span><b id="value-handling"></b></dd></div>
+            </dl>
+          </div>
+        </div>
+
+        <div id="pane-power" class="pane" role="tabpanel" aria-labelledby="tab-power" hidden>
+          <p class="eyebrow">Power · Press <kbd>Q</kbd> in a match</p>
+          <div id="power-list" class="choice-list powers" role="radiogroup" aria-label="Power"></div>
+        </div>
+
+        <div id="pane-island" class="pane" role="tabpanel" aria-labelledby="tab-island" hidden>
+          <p class="eyebrow">Drop zone · <span id="island-count"></span></p>
+          <div class="holo">
+            <canvas id="island-map" width="440" height="440" aria-label="Map of the island"></canvas>
+            <span class="scan" aria-hidden="true"></span>
+          </div>
+          <div id="island-list" role="radiogroup" aria-label="Island"></div>
+          <h2 id="island-name"></h2>
+          <p id="island-blurb" class="bio"></p>
         </div>
       </div>
 
@@ -58,24 +100,24 @@
       <button id="next" class="turn right" type="button" aria-label="Next fighter"></button>
       <div id="fighter-dots" class="dots" aria-hidden="true"></div>
 
-      <div class="lobby-bottom">
-        <div class="islands">
-          <p class="eyebrow">Drop zone</p>
-          <div id="island-list" role="radiogroup" aria-label="Island"></div>
-        </div>
-        <div class="deploy">
-          <h2 id="island-name"></h2>
-          <p id="island-blurb"></p>
-          <button id="play" type="button">Deploy</button>
-        </div>
-      </div>
+      <aside class="deploy">
+        <p class="eyebrow">Your loadout</p>
+        <ul class="summary">
+          <li><button type="button" data-tab="fighter"><small>Fighter</small><b id="sum-fighter"></b><span id="sum-fighter-note"></span></button></li>
+          <li><button type="button" data-tab="arsenal"><small>Gun</small><b id="sum-weapon"></b><span id="sum-weapon-note"></span></button></li>
+          <li><button type="button" data-tab="power"><small>Power</small><b id="sum-power"></b><span id="sum-power-note"></span></button></li>
+          <li><button type="button" data-tab="island"><small>Drop zone</small><b id="sum-island"></b><span id="sum-island-note"></span></button></li>
+        </ul>
+        <button id="play" type="button">Deploy</button>
+        <p class="drop-note">The Cindral flies you over the island. Doors open after 3 s; your parachute opens itself at 75 m.</p>
+      </aside>
 
       <footer class="controls">
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span>
         <span><b>Mouse</b> aim</span>
         <span><b>Left click</b> or <kbd>F</kbd> shoot</span>
         <span><kbd>Q</kbd> power</span>
-        <span><kbd>Space</kbd> jump</span>
+        <span><kbd>Space</kbd> jump · parachute</span>
         <span><kbd>Esc</kbd> free the mouse</span>
         <span class="tip">On a laptop touchpad, turn off “disable touchpad while typing” to shoot while you run.</span>
       </footer>
@@ -105,6 +147,16 @@
         </div>
       </div>
       <div id="zone-warning" hidden>Outside the zone</div>
+      <div id="drop" hidden>
+        <div class="drop-banner">
+          <p id="drop-title" role="status"></p>
+          <p id="drop-detail"></p>
+        </div>
+        <div class="altimeter" aria-label="Height above the ground">
+          <span id="altitude"></span>
+          <div class="altitude-track"><i id="altitude-fill"></i><b id="altitude-open" title="The parachute opens itself here"></b></div>
+        </div>
+      </div>
     </div>
 
     <div id="touch" hidden></div>

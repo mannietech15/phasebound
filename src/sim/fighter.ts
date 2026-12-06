@@ -1,5 +1,6 @@
 import { Vector2, Vector3 } from "three";
-import type { CharacterDef } from "../characters";
+import type { CharacterDef, Loadout, Power } from "../characters";
+import type { WeaponDef } from "../weapons";
 import { MUZZLE } from "../config";
 import type { FighterBody } from "./physics";
 
@@ -11,9 +12,15 @@ export interface Controls {
   aimPoint: Vector3;
   shoot: boolean;
   power: boolean;
-  /** A jump was pressed. The rules clear it once they've taken it in. */
+  /** A jump was pressed (in the air: open the parachute). The rules clear it once taken in. */
   jump: boolean;
 }
+
+/**
+ * Where a fighter is in the drop: aboard the dropship, diving head first, under the parachute,
+ * or on the ground (null), where the battle happens.
+ */
+export type SkyState = "ship" | "dive" | "chute" | null;
 
 export function emptyControls(): Controls {
   return { move: new Vector2(), aimPoint: new Vector3(), shoot: false, power: false, jump: false };
@@ -52,6 +59,16 @@ export class Fighter {
    * demo mode let a bot play your fighter, and it must then follow the bots' rules.
    */
   controlledByBot = false;
+  /** Aboard, diving, gliding, or landed (null). */
+  sky: SkyState = null;
+  /** Horizontal speed in the air (m/s), x and z. Steering changes it gradually. */
+  readonly airVelocity = new Vector2();
+  /** How far the parachute has opened, 0 to 1 (the opening slows the fall gradually). */
+  chuteOpen = 0;
+  /** Seconds the fall has been stopped by something (a steep roof or slope): long enough means landed. */
+  skyStall = 0;
+  readonly weapon: WeaponDef;
+  readonly power: Power;
 
   constructor(
     readonly id: number,
@@ -59,8 +76,21 @@ export class Fighter {
     readonly name: string,
     readonly isPlayer: boolean,
     readonly body: FighterBody,
+    loadout: Loadout,
   ) {
     this.health = def.maxHealth;
+    this.weapon = loadout.weapon;
+    this.power = loadout.power;
+  }
+
+  /** Run speed with the gun's weight taken into account. */
+  get runSpeed(): number {
+    return this.def.speed * this.weapon.mobility;
+  }
+
+  /** In the dropship or falling: can't shoot, use powers or be hurt. */
+  get inSky(): boolean {
+    return this.sky !== null;
   }
 
   /** Where bullets leave the gun: in front of the right hand. */

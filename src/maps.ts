@@ -158,6 +158,11 @@ export interface MapDef {
     readonly fogDensity: number;
   };
   readonly weather: Weather;
+  /**
+   * The cloud layer seen from the dropship: how many clouds (1 is normal), the colour of their
+   * sunlit tops and of their shaded undersides.
+   */
+  readonly clouds: { readonly cover: number; readonly lit: number; readonly shade: number };
   /** Lit windows at night or dusk (0 none, 1 bright). */
   readonly windowGlow: number;
   /** Lobby card colour and the colour of this island's thumbnail frame. */
@@ -195,6 +200,7 @@ export const MAPS: readonly MapDef[] = [
       exposure: 0.75, fogColour: 0x8a7a92, fogDensity: 0.0024,
     },
     weather: "none",
+    clouds: { cover: 0.8, lit: 0xffbf94, shade: 0x5c5572 },
     windowGlow: 1,
     accent: 0xe0243a,
   },
@@ -231,6 +237,7 @@ export const MAPS: readonly MapDef[] = [
       exposure: 0.8, fogColour: 0xc4d0d8, fogDensity: 0.0019,
     },
     weather: "none",
+    clouds: { cover: 1, lit: 0xffffff, shade: 0x97a5b8 },
     windowGlow: 0,
     accent: 0x58a14a,
   },
@@ -265,6 +272,7 @@ export const MAPS: readonly MapDef[] = [
       exposure: 0.72, fogColour: 0xe2cfa8, fogDensity: 0.0021,
     },
     weather: "dust",
+    clouds: { cover: 0.45, lit: 0xfff3e0, shade: 0xb5a68e },
     windowGlow: 0,
     accent: 0xd99a4e,
   },
@@ -298,6 +306,7 @@ export const MAPS: readonly MapDef[] = [
       exposure: 0.7, fogColour: 0xc8d6e2, fogDensity: 0.0032,
     },
     weather: "snow",
+    clouds: { cover: 1.2, lit: 0xfff0e8, shade: 0x8d9ab0 },
     windowGlow: 0.35,
     accent: 0x7fb6d9,
   },
@@ -331,6 +340,7 @@ export const MAPS: readonly MapDef[] = [
       exposure: 0.8, fogColour: 0x5a2a22, fogDensity: 0.0034,
     },
     weather: "ash",
+    clouds: { cover: 1.1, lit: 0xc8684a, shade: 0x34221f },
     windowGlow: 0.6,
     accent: 0xff4a1c,
   },
@@ -364,6 +374,7 @@ export const MAPS: readonly MapDef[] = [
       exposure: 0.74, fogColour: 0xbfdbe6, fogDensity: 0.0017,
     },
     weather: "none",
+    clouds: { cover: 0.9, lit: 0xffffff, shade: 0xa3b4c6 },
     windowGlow: 0,
     accent: 0x2fb8c4,
   },

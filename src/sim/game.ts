@@ -1,10 +1,11 @@
 import { Vector2, Vector3 } from "three";
-import { CHARACTERS, type CharacterDef } from "../characters";
+import { CHARACTERS, defaultLoadout, POWER_LIST, type CharacterDef, type Loadout } from "../characters";
 import * as C from "../config";
+import { WEAPONS } from "../weapons";
 import { pushCircleOutOfBox, type BoxSpec } from "./boxes";
 import { Fighter } from "./fighter";
 import { segmentHit, type HitZone } from "./hitboxes";
-import { groundHeight, isPlayable, type IslandLayout } from "./island";
+import { edgeRadius, groundHeight, isPlayable, type IslandLayout } from "./island";
 import type { Physics, StaticHandle } from "./physics";
 import { createRng, pick, type Rng } from "./rng";
 import { Zone } from "./zone";
@@ -16,6 +17,8 @@ export interface Bullet {
   readonly previousPosition: Vector3;
   readonly velocity: Vector3;
   readonly owner: Fighter;
+  /** Damage on a body hit (the gun's), before the headshot bonus. */
+  readonly damage: number;
   life: number;
 }
 
@@ -41,13 +44,35 @@ export type GameEvent =
   | { kind: "dash"; fighter: Fighter; from: Vector3 }
   | { kind: "nova"; fighter: Fighter; at: Vector3 }
   | { kind: "heal"; fighter: Fighter }
-  | { kind: "shot"; fighter: Fighter; from: Vector3; direction: Vector3 };
+  | { kind: "shot"; fighter: Fighter; from: Vector3; direction: Vector3 }
+  | { kind: "jump" }
+  | { kind: "chute"; fighter: Fighter }
+  | { kind: "land"; fighter: Fighter };
 
 /**
- * Where the match is. Only `battle` and `over` exist so far; the lobby and the flight
- * arrive with the dropship in P4 (docs/07-match-flow.md).
+ * Where the match is: the dropship crossing the island, the battle (from the jump on), or
+ * over (docs/07-match-flow.md).
  */
-export type MatchPhase = "battle" | "over";
+export type MatchPhase = "flight" | "battle" | "over";
+
+/** The dropship's straight path over the island. */
+export interface Flight {
+  /** Where the ship is when the match starts, at its cruising height. */
+  readonly start: Vector3;
+  /** Its heading (a unit vector, x and z). */
+  readonly direction: Vector2;
+  /** When everyone jumps (seconds into the match). */
+  readonly jumpTime: number;
+}
+
+export interface MatchOptions {
+  /** Your gun and power. Default: your fighter's own. */
+  readonly loadout?: Loadout;
+  /** Start in the dropship and drop (default), or with everyone already on the ground. */
+  readonly drop?: boolean;
+}
+
+const DOWN = { x: 0, y: -1, z: 0 };
 
 const BOT_NAMES = [
   "Orrin", "Tamsin", "Juno", "Bram", "Ilka", "Dax", "Mireille", "Ostap", "Wren", "Sefa", "Corvin", "Lysa",
@@ -66,30 +91,50 @@ export class Game {
   /** Set by the view to hear about hits, impacts and powers. Nothing listens in the sim. */
   onEvent: ((event: GameEvent) => void) | null = null;
 
-  private readonly rng: Rng;
-  private nextId = 1;
+  /** The dropship's path, or null when the match started on the ground. */
+  readonly flight: Flight | null;
 
-  constructor(playerDef: CharacterDef, readonly seed: number, readonly physics: Physics, readonly island: IslandLayout) {
+  private readonly rng: Rng;
+  /** Bullet spread has its own sequence, so shooting never changes where the zone goes. */
+  private readonly shotRng: Rng;
+  private nextId = 1;
+  private jumped = false;
+  /** Each fighter's place along the dropship's hull: metres along it, and to the side. */
+  private readonly seats = new Map<Fighter, { along: number; side: number }>();
+
+  constructor(playerDef: CharacterDef, readonly seed: number, readonly physics: Physics, readonly island: IslandLayout,
+    options: MatchOptions = {}) {
     this.rng = createRng(seed);
+    this.shotRng = createRng(seed ^ 0x5407);
     physics.setGround(island.ground);
     physics.addStaticBoxes(island.boxes);
     this.zone = new Zone(this.rng, island.zoneRadius, (x, z) => isPlayable(island, x, z));
 
     const names = [...BOT_NAMES];
-    const roster: { def: CharacterDef; name: string; isPlayer: boolean }[] = [
-      { def: playerDef, name: "You", isPlayer: true },
+    const roster: { def: CharacterDef; name: string; isPlayer: boolean; loadout: Loadout }[] = [
+      { def: playerDef, name: "You", isPlayer: true, loadout: options.loadout ?? defaultLoadout(playerDef) },
     ];
     for (let i = 0; i < C.BOT_COUNT; i++) {
       const name = names.splice(Math.floor(this.rng() * names.length), 1)[0] ?? `Bot ${i + 1}`;
-      roster.push({ def: pick(this.rng, CHARACTERS), name, isPlayer: false });
+      // Bots take any gun and any power, so every pairing gets played (and balanced).
+      const loadout = { weapon: pick(this.rng, WEAPONS), power: pick(this.rng, POWER_LIST) };
+      roster.push({ def: pick(this.rng, CHARACTERS), name, isPlayer: false, loadout });
     }
-    const spawns = this.spawnPoints(roster.length);
+    this.flight = options.drop === false ? null : this.planFlight();
+    const spawns = this.flight ? [] : this.spawnPoints(roster.length);
     roster.forEach((entry, index) => {
-      const spot = spawns[index]!;
-      const fighter = new Fighter(index, entry.def, entry.name, entry.isPlayer, physics.addFighter(spot));
+      const seat = { along: (index / (roster.length - 1) - 0.5) * C.DROP.hullSpread, side: (this.rng() - 0.5) * C.DROP.sideSpread };
+      const spot = spawns[index] ?? this.seatPosition(seat, this.flight?.jumpTime ?? 0, new Vector3());
+      const fighter = new Fighter(index, entry.def, entry.name, entry.isPlayer, physics.addFighter(spot), entry.loadout);
       fighter.position.copy(spot);
       fighter.previousPosition.copy(spot);
-      fighter.yaw = Math.atan2(-spot.x, -spot.z); // face the middle of the island
+      if (this.flight) {
+        fighter.sky = "ship";
+        fighter.yaw = Math.atan2(this.flight.direction.x, this.flight.direction.y);
+        this.seats.set(fighter, seat);
+      } else {
+        fighter.yaw = Math.atan2(-spot.x, -spot.z); // face the middle of the island
+      }
       fighter.previousYaw = fighter.yaw;
       this.fighters.push(fighter);
     });
@@ -98,12 +143,52 @@ export class Game {
     this.player = player;
   }
 
+  /** Where the dropship is at a time (seconds into the match; it keeps flying after the jump). */
+  shipPosition(time: number, out: Vector3): Vector3 {
+    if (!this.flight) return out.set(0, C.DROP.altitude, 0);
+    const { start, direction } = this.flight;
+    const travelled = C.DROP.shipSpeed * time;
+    return out.set(start.x + direction.x * travelled, start.y, start.z + direction.y * travelled);
+  }
+
+  /**
+   * A straight line at a random angle through a jump point over land near the middle, so the
+   * drop lands somewhere new each match.
+   */
+  private planFlight(): Flight {
+    const reach = this.island.zoneRadius * C.DROP.jumpReach;
+    let jumpX = 0;
+    let jumpZ = 0;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const angle = this.rng() * Math.PI * 2;
+      const r = Math.sqrt(this.rng()) * reach;
+      jumpX = Math.cos(angle) * r;
+      jumpZ = Math.sin(angle) * r;
+      if (isPlayable(this.island, jumpX, jumpZ)) break;
+    }
+    const heading = this.rng() * Math.PI * 2;
+    const direction = new Vector2(Math.sin(heading), Math.cos(heading));
+    const lead = C.DROP.shipSpeed * C.DROP.jumpAfter;
+    const start = new Vector3(jumpX - direction.x * lead, C.DROP.altitude, jumpZ - direction.y * lead);
+    return { start, direction, jumpTime: C.DROP.jumpAfter };
+  }
+
+  private seatPosition(seat: { along: number; side: number }, time: number, out: Vector3): Vector3 {
+    this.shipPosition(time, out);
+    const d = this.flight?.direction ?? new Vector2(0, 1);
+    out.x += d.x * seat.along - d.y * seat.side;
+    out.z += d.y * seat.along + d.x * seat.side;
+    return out;
+  }
+
   get aliveCount(): number {
     return this.fighters.filter((f) => f.alive).length;
   }
 
   get phase(): MatchPhase {
-    return this.aliveCount <= 1 ? "over" : "battle";
+    if (this.aliveCount <= 1) return "over";
+    if (this.flight && this.time < this.flight.jumpTime) return "flight";
+    return "battle";
   }
 
   /** For the screen: your match is over when you die or win. The rules play on without you. */
@@ -112,11 +197,11 @@ export class Game {
   }
 
   /**
-   * The one place that decides whether a fighter can take damage. P4 adds "not while still
-   * in the dropship or under a parachute" here, and only here.
+   * The one place that decides whether a fighter can take damage: alive, the battle on, and
+   * on the ground. Nobody can be hurt in the dropship, diving or under a parachute.
    */
   canBeHurt(fighter: Fighter): boolean {
-    return fighter.alive && this.phase === "battle";
+    return fighter.alive && this.phase === "battle" && !fighter.inSky;
   }
 
   /** Placement: 1 for the winner. A dead fighter places at the number alive when they fell, plus 1. */
@@ -176,7 +261,9 @@ export class Game {
       fighter.previousYaw = fighter.yaw;
     }
     for (const bullet of this.bullets) bullet.previousPosition.copy(bullet.position);
-    this.zone.update(dt);
+    // The zone's first timer starts at the jump, not while the ship is still crossing.
+    if (this.phase !== "flight") this.zone.update(dt);
+    if (this.flight && !this.jumped && this.time >= this.flight.jumpTime) this.jumpAll();
     for (const fighter of this.fighters) if (fighter.alive) this.updateFighter(fighter, dt);
     this.updateBullets(dt);
     this.updateWards(dt);
@@ -216,8 +303,106 @@ export class Game {
     fighter.jumpBuffer = Math.max(0, fighter.jumpBuffer - dt);
   }
 
+  /** The drop: everyone leaves the ship at the same moment, carrying its speed. */
+  private jumpAll(): void {
+    this.jumped = true;
+    const flight = this.flight;
+    if (!flight) return;
+    for (const fighter of this.fighters) {
+      if (fighter.sky !== "ship") continue;
+      fighter.sky = "dive";
+      fighter.verticalSpeed = 0;
+      fighter.airVelocity.copy(flight.direction).multiplyScalar(C.DROP.shipSpeed);
+      this.physics.teleportFighter(fighter.body, fighter.position);
+    }
+    this.emit({ kind: "jump" });
+  }
+
+  /** Opens the parachute (by choice, or by itself near the ground). */
+  private openChute(fighter: Fighter): void {
+    if (fighter.sky !== "dive") return;
+    fighter.sky = "chute";
+    fighter.chuteOpen = 0;
+    this.emit({ kind: "chute", fighter });
+  }
+
+  /** Diving and gliding: steer with the move controls; Jump opens the parachute. */
+  private updateSky(fighter: Fighter, dt: number): void {
+    const { controls } = fighter;
+    if (controls.jump) {
+      controls.jump = false;
+      this.openChute(fighter);
+    }
+    // Whatever is below, ground or roof: too close and the canopy opens by itself.
+    if (fighter.sky === "dive" && this.physics.raycast(fighter.position, DOWN, C.DROP.autoOpenHeight) !== null) {
+      this.openChute(fighter);
+    }
+    const chute = fighter.sky === "chute";
+    if (chute) fighter.chuteOpen = Math.min(1, fighter.chuteOpen + dt / C.DROP.chuteOpenTime);
+
+    // Steering builds up gradually: you lean into a direction, you don't snap to it.
+    const steer = chute ? C.DROP.chuteSteerSpeed : C.DROP.diveSteerSpeed;
+    const accel = (chute ? C.DROP.chuteSteerAccel : C.DROP.diveSteerAccel) * dt;
+    const move = controls.move.lengthSq() > 1 ? controls.move.clone().normalize() : controls.move;
+    const dvx = move.x * steer - fighter.airVelocity.x;
+    const dvz = move.y * steer - fighter.airVelocity.y;
+    const change = Math.hypot(dvx, dvz);
+    const share = change > accel ? accel / change : 1;
+    fighter.airVelocity.x += dvx * share;
+    fighter.airVelocity.y += dvz * share;
+
+    if (chute) {
+      // The canopy catches the air as it opens: the fall slows to a glide.
+      const rate = Math.min(1, (dt * 3) / C.DROP.chuteOpenTime);
+      fighter.verticalSpeed += (-C.DROP.chuteFallSpeed - fighter.verticalSpeed) * rate;
+    } else {
+      fighter.verticalSpeed = Math.max(-C.DROP.diveFallSpeed, fighter.verticalSpeed - C.GRAVITY * dt);
+    }
+
+    const delta = new Vector3(fighter.airVelocity.x * dt, fighter.verticalSpeed * dt, fighter.airVelocity.y * dt);
+    // An invisible fence in the air keeps everyone over the island.
+    const nx = fighter.position.x + delta.x;
+    const nz = fighter.position.z + delta.z;
+    const r = Math.hypot(nx, nz);
+    const limit = edgeRadius(this.island, Math.atan2(nz, nx)) - C.DROP.edgeMargin;
+    if (r > limit) {
+      delta.x = (nx * limit) / r - fighter.position.x;
+      delta.z = (nz * limit) / r - fighter.position.z;
+      fighter.airVelocity.multiplyScalar(0.5);
+    }
+    const beforeY = fighter.position.y;
+    const grounded = this.physics.moveFighter(fighter.body, fighter.position, delta);
+    // Landed: on the ground, or stopped falling on something too steep to stand on.
+    const stalled = beforeY - fighter.position.y < Math.abs(delta.y) * 0.25;
+    fighter.skyStall = stalled ? fighter.skyStall + dt : 0;
+    if (grounded || fighter.skyStall > C.DROP.landStall) this.land(fighter);
+  }
+
+  private land(fighter: Fighter): void {
+    fighter.sky = null;
+    fighter.chuteOpen = 0;
+    fighter.skyStall = 0;
+    fighter.verticalSpeed = 0;
+    fighter.airVelocity.set(0, 0);
+    fighter.grounded = true;
+    this.emit({ kind: "land", fighter });
+  }
+
   private updateFighter(fighter: Fighter, dt: number): void {
     const { controls } = fighter;
+    // Face the aim point (in the air too, so you turn with the camera).
+    const faceX = controls.aimPoint.x - fighter.position.x;
+    const faceZ = controls.aimPoint.z - fighter.position.z;
+    if (faceX * faceX + faceZ * faceZ > 0.01) fighter.yaw = Math.atan2(faceX, faceZ);
+    if (fighter.sky === "ship") {
+      const seat = this.seats.get(fighter);
+      if (seat) this.seatPosition(seat, this.time, fighter.position);
+      return;
+    }
+    if (fighter.sky) {
+      this.updateSky(fighter, dt);
+      return;
+    }
     fighter.fireCooldown = Math.max(0, fighter.fireCooldown - dt);
     fighter.powerCooldown = Math.max(0, fighter.powerCooldown - dt);
     if (fighter.healTimeLeft > 0) {
@@ -225,11 +410,6 @@ export class Game {
       fighter.health = Math.min(fighter.def.maxHealth, fighter.health + C.HEAL_AMOUNT * share);
       fighter.healTimeLeft = Math.max(0, fighter.healTimeLeft - dt);
     }
-
-    // Face the aim point.
-    const aimX = controls.aimPoint.x - fighter.position.x;
-    const aimZ = controls.aimPoint.z - fighter.position.z;
-    if (aimX * aimX + aimZ * aimZ > 0.01) fighter.yaw = Math.atan2(aimX, aimZ);
 
     const delta = new Vector3();
     if (fighter.isDashing) {
@@ -239,8 +419,8 @@ export class Game {
       delta.z = fighter.dashDirection.y * speed * dt;
     } else {
       const move = controls.move.lengthSq() > 1 ? controls.move.clone().normalize() : controls.move;
-      delta.x = move.x * fighter.def.speed * dt;
-      delta.z = move.y * fighter.def.speed * dt;
+      delta.x = move.x * fighter.runSpeed * dt;
+      delta.z = move.y * fighter.runSpeed * dt;
     }
     this.addSeparation(fighter, delta);
     this.updateJump(fighter, dt);
@@ -264,7 +444,7 @@ export class Game {
   private addSeparation(fighter: Fighter, delta: Vector3): void {
     const min = C.FIGHTER_RADIUS * 2;
     for (const other of this.fighters) {
-      if (other === fighter || !other.alive) continue;
+      if (other === fighter || !other.alive || other.inSky) continue;
       const dx = fighter.position.x - other.position.x;
       const dz = fighter.position.z - other.position.z;
       const dist = Math.hypot(dx, dz);
@@ -275,20 +455,32 @@ export class Game {
   }
 
   private shoot(fighter: Fighter): void {
-    fighter.fireCooldown = fighter.controlledByBot ? C.BOT_FIRE_INTERVAL : C.PLAYER_FIRE_INTERVAL;
+    const weapon = fighter.weapon;
+    fighter.fireCooldown = weapon.fireInterval * (fighter.controlledByBot ? C.BOT_FIRE_SLOWDOWN : 1);
     const start = fighter.muzzle(new Vector3());
     const direction = fighter.controls.aimPoint.clone().sub(start);
     if (direction.lengthSq() < 0.01) return;
     direction.normalize();
     this.emit({ kind: "shot", fighter, from: start.clone(), direction: direction.clone() });
-    this.bullets.push({
-      id: this.nextId++,
-      position: start,
-      previousPosition: start.clone(),
-      velocity: direction.multiplyScalar(C.BULLET_SPEED),
-      owner: fighter,
-      life: C.BULLET_LIFETIME,
-    });
+    for (let p = 0; p < weapon.pellets; p++) {
+      // Each bullet (each pellet) strays a little from the aim line, by the gun's spread.
+      const heading = direction.clone();
+      if (weapon.spread > 0) {
+        heading.x += (this.shotRng() * 2 - 1) * weapon.spread;
+        heading.y += (this.shotRng() * 2 - 1) * weapon.spread;
+        heading.z += (this.shotRng() * 2 - 1) * weapon.spread;
+        heading.normalize();
+      }
+      this.bullets.push({
+        id: this.nextId++,
+        position: start.clone(),
+        previousPosition: start.clone(),
+        velocity: heading.multiplyScalar(weapon.bulletSpeed),
+        owner: fighter,
+        damage: weapon.damage,
+        life: weapon.range / weapon.bulletSpeed,
+      });
+    }
   }
 
   private updateBullets(dt: number): void {
@@ -309,7 +501,7 @@ export class Game {
       let targetDistance = wall ?? Infinity;
       for (const fighter of this.fighters) {
         // Kael's Gale Step: bullets pass through a dashing fighter.
-        if (fighter === bullet.owner || !fighter.alive || fighter.isDashing) continue;
+        if (fighter === bullet.owner || !fighter.alive || fighter.isDashing || fighter.inSky) continue;
         const hit = segmentHit(from, bullet.position, fighter.position);
         if (hit && hit.t * length < targetDistance) {
           target = fighter;
@@ -321,7 +513,7 @@ export class Game {
       let done = bullet.life <= 0;
       if (target) {
         const at = from.clone().addScaledVector(direction, targetDistance);
-        const amount = C.BULLET_DAMAGE * (targetZone === "head" ? C.HEADSHOT_MULTIPLIER : 1);
+        const amount = bullet.damage * (targetZone === "head" ? C.HEADSHOT_MULTIPLIER : 1);
         this.damage(target, amount, bullet.owner, "a shot");
         this.emit({ kind: "hit", at, target, zone: targetZone });
         done = true;
@@ -334,9 +526,9 @@ export class Game {
   }
 
   private usePower(fighter: Fighter): void {
-    fighter.powerCooldown = fighter.def.power.cooldown;
+    fighter.powerCooldown = fighter.power.cooldown;
     const forward = new Vector2(Math.sin(fighter.yaw), Math.cos(fighter.yaw));
-    switch (fighter.def.power.kind) {
+    switch (fighter.power.kind) {
       case "dash": {
         const direction = fighter.controls.move.lengthSq() > 0.01 ? fighter.controls.move : forward;
         fighter.dashDirection.copy(direction).normalize();
@@ -356,14 +548,14 @@ export class Game {
       case "nova": {
         this.emit({ kind: "nova", fighter, at: fighter.position.clone() });
         for (const other of this.fighters) {
-          if (other === fighter || !other.alive) continue;
+          if (other === fighter || !other.alive || other.inSky) continue;
           const dx = other.position.x - fighter.position.x;
           const dz = other.position.z - fighter.position.z;
           const dist = Math.hypot(dx, dz);
           if (dist > C.NOVA_RADIUS) continue;
           // Full damage up close, less toward the edge of the ring.
           const amount = C.NOVA_DAMAGE * (1 - C.NOVA_EDGE_FALLOFF * (dist / C.NOVA_RADIUS));
-          this.damage(other, amount, fighter, fighter.def.power.name);
+          this.damage(other, amount, fighter, fighter.power.name);
           // Thrown back through the physics, so nobody is knocked into a wall.
           const push = C.NOVA_KNOCKBACK / Math.max(dist, 0.5);
           this.physics.moveFighter(other.body, other.position, new Vector3(dx * push, 0, dz * push));
@@ -393,6 +585,7 @@ export class Game {
     this.wards.push({ id: this.nextId++, spec, handle: this.physics.addBox(spec), life: C.WALL_LIFETIME });
     // Anyone the wall rises under is pushed out to the nearest side.
     for (const other of this.fighters) {
+      if (other.inSky) continue;
       const out = pushCircleOutOfBox(other.position.x, other.position.z, C.FIGHTER_RADIUS, spec);
       if (!out) continue;
       other.position.x = out.x;

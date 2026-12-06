@@ -183,12 +183,20 @@ Still to do for the exit list: the owner playtest, and the benchmark path on a r
 - The *Cindral* dropship: exterior and interior (lobby hall, glass floor, drop gates,
   holo-table), first as greybox, then modelled.
 - The lobby: walk around safely with bots, practice targets, countdown, Ready button.
-- Flight across the island on a random path, an 8 s countdown, the drop.
-- The parachute opens as you drop, gliding, landing anywhere including rooftops.
+- Flight across the island on a random path, a 3 s countdown, the drop (D9).
+- A freefall dive, then the parachute (yours to open, or it opens itself at 75 m), gliding,
+  landing anywhere including rooftops.
 - Bots choose landing spots and spread across districts.
 - Streaming: map detail loads around where you're gliding, so you land in a fully detailed
   area.
 - The sim plays the whole flow from flight to the last fighter.
+
+**Progress (December 2026)**
+- Built: the *Cindral* exterior (seed-pod hull, glowing seams, three spinning rings), the
+  flight on a seeded random line, a 3 s countdown (D9), the freefall dive with an optional
+  parachute that opens itself at 75 m, the canopy model, the dive and canopy poses, a cloud
+  layer the ship flies through, bots choosing landing spots, and the sim playing the whole flow.
+- Still to do: the walkable interior lobby, the holo-table, streaming.
 
 **Exit**
 - [ ] From pressing Play to landing, no visible pop-in at your landing spot on Medium.

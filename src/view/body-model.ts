@@ -2,10 +2,11 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { CharacterDef } from "../characters";
 import {
-  BODY_REGIONS, BODY_RIG, FEMALE_FIGURE, FOOT_ROLL, JUMP_POSE, JUMP_SPEED, type Point3, RIFLE, RIFLE_HOLD, RUN_CYCLE,
+  BODY_REGIONS, BODY_RIG, FEMALE_FIGURE, FOOT_ROLL, JUMP_POSE, JUMP_SPEED, type Point3, RIFLE, RIFLE_HOLD, RUN_CYCLE, SKY_POSE,
   SKIN_FALLOFF, SUIT_RECOLOUR, WALK_CYCLE,
 } from "../config";
-import { createRifle, RIFLE_MUZZLE } from "./weapon-model";
+import { createWeapon, type WeaponModel } from "./weapon-model";
+import type { WeaponId } from "../weapons";
 
 /**
  * A human body model, loaded once and shared by every fighter that uses it.
@@ -189,11 +190,15 @@ export interface PoseInput {
   verticalSpeed: number;
   /** How far up (positive) or down the fighter aims (radians). */
   aimPitch: number;
+  /** Diving or hanging under the parachute: the arms leave the gun for the sky poses. */
+  sky: "dive" | "chute" | null;
 }
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const DOWN = new THREE.Vector3(0, -1, 0);
 const OUT_L = new THREE.Vector3(1, 0, 0);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const slungTilt = new THREE.Euler(...SKY_POSE.slungTilt);
 const OUT_R = new THREE.Vector3(-1, 0, 0);
 const q1 = new THREE.Quaternion();
 const q2 = new THREE.Quaternion();
@@ -308,7 +313,8 @@ export class Body {
   readonly mesh: THREE.SkinnedMesh;
   readonly material: THREE.MeshStandardMaterial;
   private readonly bones: THREE.Bone[];
-  private readonly rifle: THREE.Group;
+  private weapon: WeaponModel;
+  private readonly accent: number;
   /** Turns each leg segment from its T-pose angle to hanging straight down. */
   private readonly align: Record<`${"thigh" | "shin"}${Side}`, THREE.Quaternion>;
   private readonly ponytail: THREE.Group | null = null;
@@ -324,7 +330,7 @@ export class Body {
   private recoil = 0;
   private time = 0;
 
-  constructor(model: BodyModel, def: CharacterDef) {
+  constructor(model: BodyModel, def: CharacterDef, weapon: WeaponId) {
     this.material = model.material.clone();
     if (def.suit) recolour(this.material, def.suit);
     let geometry = model.geometry;
@@ -372,8 +378,23 @@ export class Body {
     this.upperArm = point(r.shoulder).distanceTo(point(r.elbow));
     this.foreArm = point(r.elbow).distanceTo(point(r.wrist));
 
-    this.rifle = createRifle(def.accent);
-    this.mesh.add(this.rifle);
+    this.accent = def.accent;
+    this.weapon = createWeapon(weapon, def.accent);
+    this.mesh.add(this.weapon.group);
+  }
+
+  /** Swaps the gun in the hands (the lobby does this as you pick one). */
+  setWeapon(id: WeaponId): void {
+    this.mesh.remove(this.weapon.group);
+    this.weapon.group.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        const material = o.material;
+        for (const m of Array.isArray(material) ? material : [material]) m.dispose();
+      }
+    });
+    this.weapon = createWeapon(id, this.accent);
+    this.mesh.add(this.weapon.group);
   }
 
   bone(name: BoneName): THREE.Bone {
@@ -385,15 +406,20 @@ export class Body {
     this.recoil = RIFLE_HOLD.recoil;
   }
 
-  /** The rifle's muzzle in world space, for the flash. */
+  /** The gun's muzzle in world space, for the flash. */
   muzzle(out: THREE.Vector3): THREE.Vector3 {
-    return this.rifle.localToWorld(out.copy(RIFLE_MUZZLE));
+    return this.weapon.group.localToWorld(out.copy(this.weapon.muzzle));
   }
 
   pose(input: PoseInput): void {
     const dt = input.frameTime;
     this.time += dt;
     const blendTo = (current: number, target: number, rate: number): number => current + (target - current) * Math.min(1, rate * dt);
+    if (input.sky) {
+      this.poseSky(input.sky);
+      this.wasAirborne = true;
+      return;
+    }
     const distance = Math.hypot(input.moved.x, input.moved.z);
     const speed = dt > 0 ? distance / dt : 0;
     this.move = blendTo(this.move, input.airborne ? this.move : Math.min(1, speed / input.maxSpeed), RUN_CYCLE.blendRate);
@@ -468,6 +494,54 @@ export class Body {
   }
 
   /**
+   * In the air the gun is slung across the back and the limbs take a skydiver's shape. Diving:
+   * belly to the ground, arms out and bent forward, knees bent (the "box" position; FighterView
+   * tips the whole body forward). Under the canopy: upright, hands up on the steering toggles,
+   * legs hanging and swaying.
+   */
+  private poseSky(sky: "dive" | "chute"): void {
+    const dive = sky === "dive";
+    const pose = dive ? SKY_POSE.dive : SKY_POSE.chute;
+    const t = this.time;
+    const flutter = Math.sin(t * SKY_POSE.flutterRate) * SKY_POSE.flutter;
+    for (const [side, phase] of [["L", 0], ["R", 2]] as const) {
+      const sway = Math.sin(t * SKY_POSE.swayRate + phase) * pose.legSway;
+      qSwing.setFromAxisAngle(X_AXIS, -(pose.thigh + sway + flutter));
+      qKnee.setFromAxisAngle(X_AXIS, pose.knee - sway * 0.5);
+      const thighWorld = q1.copy(qSwing).multiply(this.align[`thigh${side}`]);
+      const shinWorld = q2.copy(qSwing).multiply(qKnee).multiply(this.align[`shin${side}`]);
+      this.bone(`thigh${side}`).quaternion.copy(thighWorld);
+      this.bone(`shin${side}`).quaternion.copy(thighWorld).invert().multiply(shinWorld);
+      this.bone(`foot${side}`).quaternion.copy(shinWorld).invert().multiply(qKnee.setFromAxisAngle(X_AXIS, pose.toes));
+    }
+    this.bone("hips").position.y = BODY_RIG.hips[1];
+    this.bone("spine").rotation.set(pose.arch, 0, 0);
+    this.bone("chest").rotation.set(pose.arch * 0.5, 0, 0);
+    this.bone("neck").rotation.set(pose.look, 0, 0);
+    this.bone("head").rotation.set(pose.look * 0.6, 0, 0);
+    if (this.ponytail) this.ponytail.rotation.set(pose.hair + flutter * 4, 0, flutter * 3);
+
+    this.weapon.group.position.set(...SKY_POSE.slung);
+    this.weapon.group.quaternion.setFromEuler(slungTilt);
+
+    this.mesh.updateMatrixWorld(true);
+    this.mesh.getWorldQuaternion(meshQuat).invert();
+    this.bone("chest").getWorldQuaternion(chestQuat).premultiply(meshQuat);
+    for (const side of ["L", "R"] as const) {
+      const m = side === "L" ? 1 : -1;
+      const mirror = (v: Point3): THREE.Vector3 => new THREE.Vector3(v[0] * m, v[1], v[2]);
+      const out = side === "L" ? OUT_L : OUT_R;
+      const palm = mirror(pose.palm);
+      const upperWorld = frame(out, REST_PALM, mirror(pose.upperArm), palm, new THREE.Quaternion());
+      const foreWorld = frame(out, REST_PALM, mirror(pose.foreArm).addScaledVector(Y_AXIS, flutter), palm, new THREE.Quaternion());
+      this.bone(`upperArm${side}`).quaternion.copy(chestQuat).invert().multiply(upperWorld);
+      this.bone(`foreArm${side}`).quaternion.copy(upperWorld).invert().multiply(foreWorld);
+      this.bone(`hand${side}`).quaternion.identity();
+      this.bone(`fingers${side}`).rotation.set(0, 0, (side === "L" ? -1 : 1) * pose.fingerCurl);
+    }
+  }
+
+  /**
    * Places the rifle where the aim points, then reaches each hand to it: the right hand to the
    * grip, the left under the handguard. The elbows follow from the arm lengths.
    */
@@ -478,8 +552,8 @@ export class Body {
     const grip = p2.set(...RIFLE_HOLD.grip).sub(pivot).applyQuaternion(aim).add(pivot);
     grip.y -= drop - Math.sin(this.runPhase * 2) * 0.012 * move;
     grip.addScaledVector(p3.set(0, 0, -1).applyQuaternion(aim), this.recoil);
-    this.rifle.position.copy(grip);
-    this.rifle.quaternion.copy(aim);
+    this.weapon.group.position.copy(grip);
+    this.weapon.group.quaternion.copy(aim);
 
     this.mesh.updateMatrixWorld(true);
     toModel.copy(this.mesh.matrixWorld).invert();
@@ -490,7 +564,8 @@ export class Body {
       const palm = new THREE.Vector3(...(side === "R" ? RIFLE_HOLD.rightPalm : RIFLE_HOLD.leftPalm)).applyQuaternion(aim);
       const upper = this.bone(`upperArm${side}`);
       const shoulder = upper.getWorldPosition(new THREE.Vector3()).applyMatrix4(toModel);
-      const wrist = new THREE.Vector3(...(side === "R" ? RIFLE.rightWrist : RIFLE.leftWrist)).applyQuaternion(aim).add(grip);
+      // The right hand always holds the grip; the left hand's place depends on the gun.
+      const wrist = (side === "R" ? new THREE.Vector3(...RIFLE.rightWrist) : this.weapon.leftWrist.clone()).applyQuaternion(aim).add(grip);
       const pole = new THREE.Vector3(...(side === "R" ? RIFLE_HOLD.rightElbowPole : RIFLE_HOLD.leftElbowPole)).add(shoulder);
       const elbow = solveElbow(shoulder, wrist, pole, this.upperArm, this.foreArm);
       const out = side === "L" ? OUT_L : OUT_R;

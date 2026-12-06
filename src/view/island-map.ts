@@ -10,7 +10,7 @@ const colour = new THREE.Color();
  * and every building as a dark block. It's drawn from the island's real layout, so the picture
  * in the lobby is the island you land on.
  */
-export function drawIslandMap(canvas: HTMLCanvasElement, def: MapDef): void {
+export function drawIslandMap(canvas: HTMLCanvasElement, def: MapDef, labels = false): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const island = islandFor(def);
@@ -45,5 +45,37 @@ export function drawIslandMap(canvas: HTMLCanvasElement, def: MapDef): void {
     const d = Math.max(1, plan.depth / metresPerPixel);
     ctx.fillRect(-w / 2, -d / 2, w, d);
     ctx.restore();
+  }
+  if (labels) drawTownLabels(ctx, def, toPx, size);
+}
+
+/** Each town's name beside a red marker, with a dark outline so it reads on any ground. */
+function drawTownLabels(ctx: CanvasRenderingContext2D, def: MapDef, toPx: (m: number) => number, size: number): void {
+  const fontSize = Math.round(size / 30);
+  ctx.font = `700 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
+  ctx.textBaseline = "middle";
+  for (const town of def.towns) {
+    const x = toPx(town.x);
+    const y = toPx(town.z);
+    // A diamond marker, like a waypoint.
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = "#ff3b50";
+    ctx.strokeStyle = "rgba(10, 4, 6, 0.9)";
+    ctx.lineWidth = 2;
+    const m = fontSize * 0.42;
+    ctx.fillRect(-m, -m, m * 2, m * 2);
+    ctx.strokeRect(-m, -m, m * 2, m * 2);
+    ctx.restore();
+    const name = town.name.toUpperCase();
+    const width = ctx.measureText(name).width;
+    // Keep the label inside the picture: flip it to the marker's left near the right edge.
+    const left = x + fontSize * 0.9 + width > size - 4 ? x - fontSize * 0.9 - width : x + fontSize * 0.9;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(10, 4, 6, 0.85)";
+    ctx.strokeText(name, left, y);
+    ctx.fillStyle = "#f1e9ea";
+    ctx.fillText(name, left, y);
   }
 }

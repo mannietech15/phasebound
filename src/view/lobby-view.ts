@@ -3,20 +3,30 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { LOBBY } from "../config";
 import type { CharacterDef } from "../characters";
 import { createRng } from "../sim/rng";
 import { Body, type BodyModel } from "./body-model";
+import { verticalFadeTexture } from "./surfaces";
 import type { QualityPreset } from "./quality";
+import type { WeaponId } from "../weapons";
 
 /**
- * The lobby: the fighters stand on lit platforms in a dark hangar, on a turntable. The chosen
- * one stands at the front under a spotlight; the turntable swings round when you pick another.
- * Glowing edges get a bloom pass on Medium and High, which is what makes the red lines glow.
+ * The lobby: the fighters stand on lit platforms in a hangar, on a turntable. The chosen one
+ * stands at the front under a spotlight, holding the gun you picked; the turntable swings round
+ * when you pick another. Glowing edges get a bloom pass on Medium and High.
+ *
+ * Lighting is a photographer's set-up: a soft environment for reflections and fill (three.js's
+ * RoomEnvironment, built in code), a warm key light from the front, and red rim lights from
+ * behind. The rims are directional lights, not point lights: a point light near a glossy floor
+ * paints a bright hotspot on it, which was the pink glow on the old floor.
  */
 
 interface Stand {
   readonly def: CharacterDef;
+  /** The gun in their hands now. */
+  weapon: WeaponId;
   readonly group: THREE.Group;
   readonly body: Body | null;
   readonly ring: THREE.MeshBasicMaterial;
@@ -35,12 +45,16 @@ export class LobbyView {
   private readonly bloom: UnrealBloomPass | null;
   private readonly sparks: THREE.Points;
   private readonly spot: THREE.SpotLight;
+  private readonly environment: THREE.Texture;
   private readonly raycaster = new THREE.Raycaster();
   /** The turntable's angle now, and where it is heading. */
   private turn = 0;
   private turnTarget = 0;
   private selected = 0;
   private time = 0;
+  /** How far the front fighter turns side-on to show off the gun (0 facing you, 1 side-on). */
+  private profile = 0;
+  private profileTarget = 0;
   private portrait = false;
 
   constructor(private readonly renderer: THREE.WebGLRenderer, fighters: readonly CharacterDef[],
@@ -48,14 +62,23 @@ export class LobbyView {
     const { scene } = this;
     scene.background = new THREE.Color(LOBBY.background);
     scene.fog = new THREE.Fog(LOBBY.background, LOBBY.fogNear, LOBBY.fogFar);
-    scene.add(new THREE.HemisphereLight(0x8a6a74, 0x140608, LOBBY.ambient));
+    // Soft studio light from every side, and something for metal and glass to reflect.
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    scene.environment = this.environment;
+    scene.environmentIntensity = LOBBY.environment;
+    scene.add(new THREE.HemisphereLight(0xffe6ea, 0x2a0c12, LOBBY.ambient));
+    const key = new THREE.DirectionalLight(0xfff0e6, LOBBY.keyLight);
+    key.position.set(3, 6, 6);
+    scene.add(key);
     for (const side of [-1, 1]) {
-      // Red rim lights behind the stage, so every fighter has a red edge.
-      const rim = new THREE.PointLight(RED, 40, 30, 1.6);
-      rim.position.set(side * 5, 3.5, -LOBBY.ringRadius - 2.5);
+      // Red rim lights from behind, so every fighter has a red edge.
+      const rim = new THREE.DirectionalLight(RED, LOBBY.rimLight);
+      rim.position.set(side * 4, 3, -6);
       scene.add(rim);
     }
-    this.spot = new THREE.SpotLight(0xffe8e0, 60, 20, 0.42, 0.55, 1.2);
+    this.spot = new THREE.SpotLight(0xfff2ea, LOBBY.spotLight, 20, 0.45, 0.6, 1.2);
     this.spot.position.set(0, 7.5, 2.5);
     this.spot.target.position.set(0, 0.8, 0);
     if (quality.shadowMapSize > 0) {
@@ -96,6 +119,20 @@ export class LobbyView {
     this.selected = index;
   }
 
+  /** Turns the front fighter side-on (while you choose a gun), or back to face you. */
+  showGun(on: boolean): void {
+    this.profileTarget = on ? 1 : 0;
+  }
+
+  /** Puts a gun in fighter `index`'s hands. */
+  arm(index: number, weapon: WeaponId): void {
+    const stand = this.stands[index];
+    if (stand && stand.weapon !== weapon) {
+      stand.body?.setWeapon(weapon);
+      stand.weapon = weapon;
+    }
+  }
+
   /** The fighter under a point on the screen (-1 to 1 each way), or -1. */
   pick(x: number, y: number): number {
     this.raycaster.setFromCamera(new THREE.Vector2(x, y), this.camera);
@@ -122,15 +159,17 @@ export class LobbyView {
     this.time += frameTime;
     this.turn += (this.turnTarget - this.turn) * Math.min(1, frameTime * LOBBY.turnSpeed);
     const count = this.stands.length;
+    this.profile += (this.profileTarget - this.profile) * Math.min(1, frameTime * 4);
     this.stands.forEach((stand, i) => {
       const angle = this.turn + (i * Math.PI * 2) / count;
       stand.group.position.set(Math.sin(angle) * LOBBY.ringRadius, 0, Math.cos(angle) * LOBBY.ringRadius - LOBBY.ringRadius);
       const front = i === this.selected;
       // Face the camera, with a slow sway for the one in front.
       const toCamera = Math.atan2(this.camera.position.x - stand.group.position.x, this.camera.position.z - stand.group.position.z);
-      stand.group.rotation.y = toCamera + (front ? Math.sin(this.time * 0.6) * 0.35 - 0.25 : 0);
+      const sway = Math.sin(this.time * 0.6) * 0.35 * (1 - this.profile * 0.7);
+      stand.group.rotation.y = toCamera + (front ? sway - 0.25 + this.profile * LOBBY.gunProfileTurn : 0);
       stand.ring.opacity += ((front ? 1 : 0.35) - stand.ring.opacity) * Math.min(1, frameTime * 6);
-      stand.body?.pose({ moved: still, frameTime, maxSpeed: stand.def.speed, airborne: false, verticalSpeed: 0, aimPitch: -0.25 });
+      stand.body?.pose({ moved: still, frameTime, maxSpeed: stand.def.speed, airborne: false, verticalSpeed: 0, aimPitch: -0.25, sky: null });
     });
     // Sparks drift up and start again at the floor.
     const position = this.sparks.geometry.getAttribute("position") as THREE.BufferAttribute;
@@ -154,6 +193,7 @@ export class LobbyView {
       }
     });
     this.composer?.dispose();
+    this.environment.dispose();
   }
 
   /** A dark polished floor with a red grid etched into it. */
@@ -185,7 +225,7 @@ export class LobbyView {
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(LOBBY.floorSize, LOBBY.floorSize).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({
-        color: 0x0c0809, roughness: 0.32, metalness: 0.7, emissive: RED, emissiveMap: grid, emissiveIntensity: LOBBY.gridGlow,
+        color: LOBBY.floor, roughness: 0.78, metalness: 0.15, emissive: RED, emissiveMap: grid, emissiveIntensity: LOBBY.gridGlow,
       }),
     );
     floor.receiveShadow = true;
@@ -194,9 +234,15 @@ export class LobbyView {
 
   /** The hangar behind the stage: tall panels with red light strips, and a hexagonal gate. */
   private addBackdrop(): void {
-    const panel = new THREE.MeshStandardMaterial({ color: 0x141012, roughness: 0.6, metalness: 0.5 });
+    const panel = new THREE.MeshStandardMaterial({ color: LOBBY.panel, roughness: 0.5, metalness: 0.45 });
     const strip = new THREE.MeshBasicMaterial({ color: RED });
     const back = -LOBBY.ringRadius * 2 - 6;
+    // A wall of red light behind the panels, brightest at the floor, so the room glows warm.
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(60, 18), new THREE.MeshBasicMaterial({
+      color: LOBBY.backGlow, alphaMap: verticalFadeTexture(0.0), transparent: true, depthWrite: false, fog: false,
+    }));
+    glow.position.set(0, 9, back - 1.2);
+    this.scene.add(glow);
     for (let i = -6; i <= 6; i++) {
       const x = i * 3.4;
       const z = back + Math.abs(i) * 0.9;
@@ -242,7 +288,7 @@ export class LobbyView {
 
     let body: Body | null = null;
     if (model) {
-      body = new Body(model, def);
+      body = new Body(model, def, def.weapon);
       body.mesh.position.y = 0.3;
       body.mesh.castShadow = true;
       group.add(body.mesh);
@@ -257,7 +303,7 @@ export class LobbyView {
       group.add(torso, head);
     }
     this.scene.add(group);
-    return { def, group, body, ring: ringMaterial, hitArea };
+    return { def, weapon: def.weapon, group, body, ring: ringMaterial, hitArea };
   }
 
   private addSparks(): THREE.Points {

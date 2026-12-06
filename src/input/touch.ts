@@ -1,5 +1,6 @@
 import { TOUCH } from "../config";
 import type { PowerKind } from "../characters";
+import { LINE_ICONS, lineIcon, POWER_ICONS } from "../ui/icons";
 
 /**
  * On-screen controls for phones and tablets, laid out like a mobile shooter:
@@ -12,25 +13,8 @@ import type { PowerKind } from "../characters";
 
 const SVG = "http://www.w3.org/2000/svg";
 
-/** Icons as SVG paths in a 24×24 box, drawn in code like everything else. */
-const ICONS = {
-  fire: "M12 2v5M12 17v5M2 12h5M17 12h5M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6",
-  jump: "M5 15l7-7l7 7M5 20l7-7l7 7",
-  dash: "M4 6l6 6l-6 6M12 6l6 6l-6 6",
-  wall: "M3 20h18M5 20V9M10 20V6M14 20V6M19 20V9",
-  nova: "M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3.5 3.5M15.5 15.5L19 19M19 5l-3.5 3.5M8.5 15.5L5 19",
-  heal: "M12 5v14M5 12h14",
-} as const;
-
-function icon(path: string): SVGSVGElement {
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  const p = document.createElementNS(SVG, "path");
-  p.setAttribute("d", path);
-  svg.append(p);
-  return svg;
-}
+const ICONS = { ...LINE_ICONS, ...POWER_ICONS } as const;
+const icon = lineIcon;
 
 function button(className: string, label: string, path: string): HTMLButtonElement {
   const b = document.createElement("button");
@@ -60,6 +44,8 @@ export class TouchControls {
   private readonly power: HTMLButtonElement;
   private readonly ring: SVGCircleElement;
   private readonly autoButton: HTMLButtonElement;
+  private readonly jumpButton: HTMLButtonElement;
+  private skyShown: string | null = null;
   autoFire: boolean;
 
   constructor(root: HTMLElement) {
@@ -81,6 +67,7 @@ export class TouchControls {
     const fire = button("fire", "Fire", ICONS.fire);
     const fireLeft = button("fire left-fire", "Fire", ICONS.fire);
     const jump = button("jump", "Jump", ICONS.jump);
+    this.jumpButton = jump;
     this.power = button("ability", "Power", ICONS.dash);
     // The recharge ring: a circle whose visible arc grows as the power comes back.
     const ringSvg = document.createElementNS(SVG, "svg");
@@ -122,6 +109,19 @@ export class TouchControls {
   /** Picks the power button's icon for the fighter in play. */
   setPower(kind: PowerKind): void {
     this.power.querySelector("svg:not(.ring)")?.replaceWith(icon(ICONS[kind]));
+  }
+
+  /**
+   * In the air the jump button opens the parachute, and its icon says so; the fire and power
+   * buttons hide (CSS, from the body's `in-sky` class).
+   */
+  setSky(sky: "ship" | "dive" | "chute" | null): void {
+    if (sky === this.skyShown) return;
+    this.skyShown = sky;
+    const diving = sky === "dive";
+    this.jumpButton.querySelector("svg")?.replaceWith(icon(diving ? ICONS.chute : ICONS.jump));
+    this.jumpButton.setAttribute("aria-label", diving ? "Open parachute" : "Jump");
+    this.jumpButton.classList.toggle("chute", diving);
   }
 
   /** 0 just used, 1 ready. */

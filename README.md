@@ -1,7 +1,8 @@
 # PhaseBound
 
-A browser battle royale where every fighter has one elemental power. Pick a fighter and one of six
-islands, drop in with nineteen bots, stay inside the shrinking zone, and be the last one standing.
+A browser battle royale where every fighter has one elemental power. Pick a fighter, a gun, a power
+and one of six islands, ride the dropship over it, skydive in with nineteen bots, stay inside the
+shrinking zone, and be the last one standing.
 
 Built with [three.js](https://threejs.org/) and TypeScript. The islands, buildings and props are
 all made in code; the only image files are the PhaseBound logo (see [`ASSETS.md`](ASSETS.md)).
@@ -20,8 +21,11 @@ Other commands: `npm test` (unit tests), `npm run sim -- 300` (300 bot matches),
 `npm run build` (production build), `npm run build-character -- kael` (prepares
 `assets-src/characters/kael.glb` for the game; needs `ffmpeg`).
 
-Open the address it prints (usually http://localhost:5173). After the intro you're in the lobby:
-turn the fighters with the arrows (or click one, or press ← →), pick an island and press **Deploy**.
+Open the address it prints (usually http://localhost:5173). After the intro you're in the lobby.
+Its four tabs pick your **fighter** (turn them with the arrows, click one, or press ← →), your
+**gun**, your **power** and the **island**; the card on the right shows your loadout. Press
+**Deploy**: the dropship *Cindral* carries everyone over the island, the doors open after 3 s and
+you skydive. Press Space to open your parachute, or let it open itself 75 m above the ground.
 
 | Key | Action |
 | --- | --- |
@@ -29,7 +33,7 @@ turn the fighters with the arrows (or click one, or press ← →), pick an isla
 | Mouse | Aim (click the game first to capture the mouse) |
 | Left click or F | Shoot |
 | Q | Use your power |
-| Space | Jump |
+| Space | Jump; in freefall, open the parachute |
 | Esc | Free the mouse |
 
 ### On a phone
@@ -37,7 +41,8 @@ turn the fighters with the arrows (or click one, or press ← →), pick an isla
 Open the game on a phone (or add `?touch=1` on a laptop to try it): a joystick appears under
 your left thumb, drag on the right to look, and use the round buttons to fire (hold and drag to
 aim while firing), jump and use your power. **Auto** fires for you when the crosshair is on an
-enemy. Play sideways; Deploy goes full screen.
+enemy. In freefall the jump button becomes the parachute button. Play sideways; Deploy goes
+full screen.
 
 ### Install it as an app
 
@@ -62,36 +67,60 @@ so you can't shoot while running. Turn that setting off, or shoot with **F**.
 
 ## Fighters
 
-| Fighter | Element | Power | Cooldown |
-| --- | --- | --- | --- |
-| Kael | Wind | **Gale Step**: dash 10 m; bullets pass through you mid-dash | 6 s |
-| Nyra | Stone | **Stone Ward**: raise a 6 m wall that blocks every bullet for 6 s | 9 s |
-| Vex | Fire (shoots fireballs) | **Ember Nova**: a 6.5 m ring of fire, up to 40 damage, throws enemies back | 7 s |
-| Mira | Tide | **Tidemend**: heal 25 health over 3 s; taking damage breaks it | 20 s |
+Each fighter has a signature gun and power, but any fighter can take any gun and any power.
+
+| Fighter | Element | Role | Signature gun | Signature power |
+| --- | --- | --- | --- | --- |
+| Kael | Wind | Skirmisher | Hornet | Gale Step |
+| Nyra | Stone | Anchor | Talon | Stone Ward |
+| Vex | Fire (shoots fireballs) | Brawler | Breaker | Ember Nova |
+| Mira | Tide | Medic | Longwatch | Tidemend |
+
+## Guns
+
+| Gun | Kind | Good at |
+| --- | --- | --- |
+| Talon | Assault rifle | Steady and accurate at any range |
+| Hornet | SMG | Fast spray up close; you run 7% faster |
+| Breaker | Shotgun | Seven pellets that end fights inside 15 m |
+| Longwatch | Marksman rifle | 25 damage a shot, flies 140 m; slow between shots |
+| Lynx | Sidearm | A heavy pistol; you run 10% faster |
+
+## Powers (Q)
+
+| Power | What it does | Recharge |
+| --- | --- | --- |
+| Gale Step | Dash 10 m; bullets pass through you mid-dash | 5 s |
+| Stone Ward | Raise a 6 m wall that blocks every bullet for 6 s | 9 s |
+| Ember Nova | A 6.5 m ring of fire, up to 34 damage, throws enemies back | 7 s |
+| Tidemend | Heal 25 health over 3 s; taking damage breaks it | 20 s |
 
 ## Watch the bots play
 
 - `/?demo=vex` starts a match with a bot playing your fighter.
 - `&map=verge` picks the island (`verge`, `greenhollow`, `saltglass`, `frostmere`, `cinder`, `tidebreak`).
 - `&seed=5` makes it the same match every time.
-- `&skip=30` jumps 30 seconds in.
+- `&skip=30` jumps 30 seconds in (`&skip=0` to watch the flight, `&skip=5` the freefall).
+- `&gun=longwatch&power=heal` picks the demo fighter's loadout.
 
 ## Balance
 
 `npm run sim -- 300` plays 300 matches with no graphics, every fighter controlled by the bot AI,
-and prints each fighter's win rate. With 20 fighters, a fair one wins about 5% of matches.
+and prints the win rate of each fighter, gun and power, and how long the drop takes. With 20
+fighters, a fair pick wins about 5% of matches.
 
 ## How the code is laid out
 
 | Path | Job |
 | --- | --- |
 | `src/config.ts` | Every tuning number: damage, speeds, zone timings, bots, camera, quality presets |
-| `src/characters.ts` | The fighters and their powers |
+| `src/characters.ts` | The fighters and the powers |
+| `src/weapons.ts` | The five guns |
 | `src/maps.ts` | The six islands: shape, towns, building styles, colours, sky and weather |
 | `src/sim/` | **The rules**, no rendering: `game.ts` (match, shooting, powers, damage), `physics.ts` (collision, via Rapier), `island.ts` and `buildings.ts` (island layouts), `zone.ts`, `fighter.ts`, `hitboxes.ts`, `rng.ts` |
 | `src/nav/` | Bot path finding on Recast navigation meshes |
 | `src/bots/` | The bot AI |
-| `src/view/` | Everything drawn with three.js: islands, buildings, scenery, weather, fighters, zone, effects, the lobby stage |
+| `src/view/` | Everything drawn with three.js: islands, buildings, scenery, weather, fighters and their guns, the parachute, the dropship, clouds, zone, effects, the lobby stage |
 | `src/ui/`, `src/input/`, `src/main.ts` | Lobby, HUD and install button; keyboard, mouse and touch controls; and the game loop that ties it together |
 | `public/manifest.webmanifest`, `public/sw.js` | The installable app: its name, icons and offline cache |
 | `scripts/build-navmesh.ts` | Builds each island's navigation mesh into `public/assets/navmesh/` |

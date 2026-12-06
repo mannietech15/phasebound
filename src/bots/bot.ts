@@ -1,10 +1,11 @@
 import { Vector2, Vector3 } from "three";
-import { BOT, BOT_AIM_SPREAD, NAV, NOVA_RADIUS } from "../config";
+import { BOT, BOT_AIM_SPREAD, DROP, NAV, NOVA_RADIUS } from "../config";
 import type { Navigator } from "../nav/navigator";
 import { buildingHeight, buildingStyle, roofReachable } from "../sim/buildings";
 import type { Fighter } from "../sim/fighter";
 import type { Game } from "../sim/game";
 import type { Vec3 } from "../sim/physics";
+import { groundHeight } from "../sim/island";
 import { between, type Rng } from "../sim/rng";
 
 /**
@@ -33,6 +34,9 @@ export class BotBrain {
   private repathIn = 0;
   /** What the current path leads to, so a new goal means a new path. */
   private pathFor: "wander" | "chase" | "zone" | null = null;
+  /** In the drop: where this bot wants to land, and the height it opens its parachute at. */
+  private landing: Vector3 | null = null;
+  private chuteAt = 0;
 
   constructor(private readonly self: Fighter, private readonly rng: Rng, private readonly nav: Navigator | null = null) {
     // Marked here, so every fighter a brain drives gets the bot fire rate.
@@ -44,6 +48,10 @@ export class BotBrain {
     const controls = self.controls;
     controls.shoot = false;
     controls.power = false;
+    if (self.inSky) {
+      this.skydive(game);
+      return;
+    }
 
     this.thinkIn -= dt;
     if (this.thinkIn <= 0) {
@@ -92,7 +100,7 @@ export class BotBrain {
         target.position.y + BOT.aimHeight + between(this.rng, -spread, spread) * BOT.aimVerticalSpread,
         target.position.z + between(this.rng, -spread, spread),
       );
-      controls.shoot = this.targetSeen && this.reaction === 0 && dist < BOT.fireRange;
+      controls.shoot = this.targetSeen && this.reaction === 0 && dist < self.weapon.engageRange;
       const toTarget = new Vector2(target.position.x - self.position.x, target.position.z - self.position.z).normalize();
       controls.power = this.wantsPower(dist, toTarget, move);
     } else if (move.lengthSq() > 0) {
@@ -114,12 +122,14 @@ export class BotBrain {
     const toTarget = new Vector2(target.position.x - self.position.x, target.position.z - self.position.z);
     const dist = toTarget.length();
     toTarget.normalize();
-    // Vex wants to be close enough for Ember Nova; everyone else fights at range.
-    const rush = self.def.power.kind === "nova" && self.powerCooldown < BOT.rushCooldownBelow
+    // Ember Nova wants to be close; everyone else fights at their gun's range.
+    const rush = self.power.kind === "nova" && self.powerCooldown < BOT.rushCooldownBelow
       && dist < BOT.rushStartDistance;
-    const close = rush ? BOT.rushDistance : BOT.keepDistance;
+    const keep = self.weapon.engageRange * BOT.keepShare;
+    const backOff = Math.min(BOT.backOffDistance, keep * 0.6);
+    const close = rush ? BOT.rushDistance : keep;
     if (dist > close) move.add(toTarget);
-    else if (dist < BOT.backOffDistance && close > BOT.backOffDistance) move.sub(toTarget);
+    else if (dist < backOff && close > backOff) move.sub(toTarget);
     move.add(new Vector2(-toTarget.y, toTarget.x).multiplyScalar(this.strafe * BOT.strafeWeight));
   }
 
@@ -190,7 +200,7 @@ export class BotBrain {
     const eye = this.self.position.clone();
     eye.y += BOT.eyeHeight;
     let best: Fighter | null = null;
-    let bestDist: number = BOT.sight;
+    let bestDist: number = Math.max(BOT.sight, this.self.weapon.engageRange);
     let bestSeen = false;
     for (const other of game.fighters) {
       if (other === this.self || !other.alive) continue;
@@ -214,7 +224,7 @@ export class BotBrain {
     const { self } = this;
     if (self.powerCooldown > 0) return false;
     const hurt = self.health / self.def.maxHealth;
-    switch (self.def.power.kind) {
+    switch (self.power.kind) {
       case "nova":
         return dist < NOVA_RADIUS - BOT.novaMargin;
       case "heal":
@@ -228,6 +238,45 @@ export class BotBrain {
         }
         return dist > BOT.closeGapDistance && this.rng() < BOT.closeGapChance;
     }
+  }
+
+  /**
+   * The drop: pick a landing spot once (a town, or open ground, within reach of the jump),
+   * steer for it, and open the parachute at a chosen height or let it open by itself.
+   */
+  private skydive(game: Game): void {
+    const { self } = this;
+    const controls = self.controls;
+    if (self.sky === "ship") return;
+    if (!this.landing) {
+      this.landing = this.pickLanding(game);
+      this.chuteAt = this.rng() < DROP.botEarlyChute
+        ? between(this.rng, DROP.botEarlyHeight.min, DROP.botEarlyHeight.max)
+        : 0;
+    }
+    const goal = this.landing;
+    const move = new Vector2();
+    if (goal) {
+      move.set(goal.x - self.position.x, goal.z - self.position.z);
+      const dist = move.length();
+      // Ease off when nearly over the spot, so they don't overshoot and circle.
+      if (dist > 0.5) move.multiplyScalar(Math.min(1, dist / BOT.landingEase) / dist);
+      else move.set(0, 0);
+    }
+    controls.move.copy(move);
+    controls.aimPoint.set(self.position.x + move.x * 10, self.position.y - 5, self.position.z + move.y * 10);
+    const height = self.position.y - groundHeight(game.island.ground, self.position.x, self.position.z);
+    if (self.sky === "dive" && this.chuteAt > 0 && height < this.chuteAt) controls.jump = true;
+  }
+
+  private pickLanding(game: Game): Vector3 | null {
+    const { self } = this;
+    const reach = DROP.botLandingReach;
+    // Towns pull most bots (that's where the buildings are); the rest land in the open.
+    const towns = game.island.towns.filter((t) => Math.hypot(t.def.x - self.position.x, t.def.z - self.position.z) < reach);
+    const town = towns.length > 0 && this.rng() < BOT.townLandingChance ? towns[Math.floor(this.rng() * towns.length)] : undefined;
+    if (town) return game.openPoint(this.rng, town.def.radius * 0.9, town.def.x, town.def.z);
+    return game.openPoint(this.rng, reach * 0.8, self.position.x, self.position.z);
   }
 
   private trackStuck(dt: number): void {

@@ -1,4 +1,7 @@
-/** The fighters. All original: names, powers and colours are this game's own. */
+import { weaponById, WEAPONS, type WeaponDef, type WeaponId } from "./weapons";
+
+/** The fighters and the powers. All original: names, powers and colours are this game's own. */
+
 export type PowerKind = "dash" | "wall" | "nova" | "heal";
 
 export interface Power {
@@ -19,7 +22,13 @@ export interface CharacterDef {
   maxHealth: number;
   /** Run speed in metres per second. */
   speed: number;
+  /** Their signature power: the default in the lobby. Any fighter can take any power. */
   power: Power;
+  /** The gun they start with in the lobby. Any fighter can take any gun. */
+  weapon: WeaponId;
+  /** How they like to fight, and one line about them, for the lobby. */
+  role: string;
+  bio: string;
   /** The body model, by file name in public/assets/characters/. */
   model: string;
   /**
@@ -36,9 +45,39 @@ export interface CharacterDef {
   bullets: "tracer" | "fireball";
 }
 
+export const POWERS: Readonly<Record<PowerKind, Power>> = {
+  dash: {
+    kind: "dash",
+    name: "Gale Step",
+    description: "Burst 10 m in the direction you're moving. Bullets pass through you mid-dash.",
+    cooldown: 5,
+  },
+  wall: {
+    kind: "wall",
+    name: "Stone Ward",
+    description: "Raise a 6 m wall where you aim. It stops every bullet for 6 seconds.",
+    cooldown: 9,
+  },
+  nova: {
+    kind: "nova",
+    name: "Ember Nova",
+    description: "Explode in a 6.5 m ring of fire: up to 34 damage, and it throws enemies back.",
+    cooldown: 7,
+  },
+  heal: {
+    kind: "heal",
+    name: "Tidemend",
+    description: "Call the tide back into you: heal 25 health over 3 seconds. Taking damage breaks it.",
+    cooldown: 20,
+  },
+};
+
 export const CHARACTERS: readonly CharacterDef[] = [
   {
     id: "kael",
+    weapon: "hornet",
+    role: "Skirmisher",
+    bio: "A wind-runner who wins fights by never standing where the bullets land.",
     name: "Kael",
     element: "Wind",
     color: 0x3f8f86,
@@ -49,15 +88,13 @@ export const CHARACTERS: readonly CharacterDef[] = [
     suit: null,
     figure: "male",
     bullets: "tracer",
-    power: {
-      kind: "dash",
-      name: "Gale Step",
-      description: "Burst 10 m in the direction you're moving. Bullets pass through you mid-dash.",
-      cooldown: 6,
-    },
+    power: POWERS.dash,
   },
   {
     id: "nyra",
+    weapon: "talon",
+    role: "Anchor",
+    bio: "Patient and hard to move. She raises the ground itself between her and you.",
     name: "Nyra",
     element: "Stone",
     color: 0x8a6a4a,
@@ -68,15 +105,13 @@ export const CHARACTERS: readonly CharacterDef[] = [
     suit: { hue: 32, saturation: 0.75 },
     figure: "male",
     bullets: "tracer",
-    power: {
-      kind: "wall",
-      name: "Stone Ward",
-      description: "Raise a 6 m wall where you aim. It stops every bullet for 6 seconds.",
-      cooldown: 9,
-    },
+    power: POWERS.wall,
   },
   {
     id: "vex",
+    weapon: "breaker",
+    role: "Brawler",
+    bio: "Closes the gap and burns the room down. Fights best a step away from you.",
     name: "Vex",
     element: "Fire",
     color: 0xb4432c,
@@ -87,34 +122,40 @@ export const CHARACTERS: readonly CharacterDef[] = [
     suit: { hue: 4, saturation: 1.1 },
     figure: "male",
     bullets: "fireball",
-    power: {
-      kind: "nova",
-      name: "Ember Nova",
-      description: "Explode in a 6.5 m ring of fire: up to 40 damage, and it throws enemies back.",
-      cooldown: 7,
-    },
+    power: POWERS.nova,
   },
   {
     id: "mira",
+    weapon: "longwatch",
+    role: "Medic",
+    bio: "Fragile up close, lethal from a ridge. Pulls the tide back into her wounds.",
     name: "Mira",
     element: "Tide",
     color: 0x6b5bd6,
     accent: 0xd9d2ff,
-    maxHealth: 76,
+    maxHealth: 94,
     speed: 9.3,
     model: "kael", // reshaped as a woman until Mira has her own model
     suit: { hue: 262, saturation: 0.9 },
     figure: "female",
     bullets: "tracer",
-    power: {
-      kind: "heal",
-      name: "Tidemend",
-      description: "Call the tide back into you: heal 25 health over 3 seconds. Taking damage breaks it.",
-      cooldown: 20,
-    },
+    power: POWERS.heal,
   },
 ];
 
 export function characterById(id: string): CharacterDef | undefined {
   return CHARACTERS.find((c) => c.id === id);
 }
+
+/** What a fighter takes into a match: a gun and a power. */
+export interface Loadout {
+  readonly weapon: WeaponDef;
+  readonly power: Power;
+}
+
+/** A fighter's own gun and signature power. */
+export function defaultLoadout(def: CharacterDef): Loadout {
+  return { weapon: weaponById(def.weapon) ?? WEAPONS[0]!, power: def.power };
+}
+
+export const POWER_LIST: readonly Power[] = Object.values(POWERS);

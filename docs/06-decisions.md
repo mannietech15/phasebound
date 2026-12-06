@@ -12,9 +12,9 @@ recommendation; change the **Status** line to record the answer.
 | D4 | Large source files | P2 | Open |
 | D5 | CI and unit tests | P0 | Approved: CI + Vitest |
 | D6 | Bot navigation | P3 | Approved: Recast navigation meshes |
-| D7 | Weapons and loot | P2 (weapons), P6 (loot) | Weapons decided; loot open |
+| D7 | Weapons and loot | P2 (weapons), P6 (loot) | Weapons decided (picked in the lobby); loot open |
 | D8 | Mobile | P7 (or earlier) | Decided: phones are a target now, plus an installable PWA |
-| D9 | Parachute timing | P1 | Decided: opens on leaving the ship |
+| D9 | Parachute timing | P1 | Changed by the owner: freefall, optional parachute, auto-open |
 | D10 | Fighter roster size | P2 | Decided: 4 now, grow to 6+ |
 
 ---
@@ -120,8 +120,14 @@ roofs; without a mesh they fall back to walking straight.
 **Weapons: decided by the owner (yes).** Five original weapon families held by realistic
 characters, arriving in P2 (see [02](02-art-direction.md#weapons)).
 **Still open: loot.** Recommendation: ground loot in buildings in P6, with better loot in
-riskier places. Until then everyone gets a sidearm plus one random weapon.
-**Status:** Weapons decided; loot open
+riskier places.
+
+**Changed by the owner (December 2026):** the lobby has an Arsenal tab, so you pick your gun
+(and your power) before the match. Any fighter carries any of the five guns (Talon assault
+rifle, Hornet SMG, Breaker shotgun, Longwatch marksman rifle, Lynx sidearm, in
+`src/weapons.ts`) and any of the four powers; each fighter has a signature pair that is the
+default. Bots pick at random. When loot arrives in P6, the lobby pick becomes your starting gun.
+**Status:** Weapons decided (picked in the lobby); loot open
 
 ## D8 · Mobile
 
@@ -140,8 +146,14 @@ hand-written service worker (no new dependency) and app icons drawn from the log
 ## D9 · Parachute timing
 
 **The brief:** "instant deploy of parachute … after 3 sec".
-**Decided by the owner:** the parachute opens the moment you leave the ship. No freefall
-stage, no button ([07](07-match-flow.md#3--drop)).
+**First decision:** the parachute opens the moment you leave the ship.
+
+**Changed by the owner (December 2026):** "after 3 sec, everyone falls out from the moving
+aircraft automatically and they fall out like divers … they can launch their parachute if they
+want to … if they haven't, it should launch by itself" close to the ground. So: the doors open
+3 s after take-off, everyone dives head first, Space (or the parachute button on a phone)
+opens the canopy, and it opens by itself 75 m above whatever is below
+([07](07-match-flow.md#3--drop)).
 **Status:** Decided
 
 ## D10 · Fighter roster size

@@ -1,11 +1,12 @@
 import * as THREE from "three";
-import { EFFECTS, NOVA_RADIUS } from "../config";
+import { DROP_VIEW, EFFECTS, NOVA_RADIUS } from "../config";
 import type { Bullet, Game, GameEvent } from "../sim/game";
 import type { BodyModel } from "./body-model";
 import { Effects } from "./effects";
 import { FighterView } from "./fighter-view";
 import { IslandView } from "./island-view";
 import type { QualityPreset } from "./quality";
+import { SkyView } from "./sky-view";
 import { ZoneView } from "./zone-view";
 
 /** How one bullet is drawn: a glowing tracer streak, or (for fire fighters) a fireball. */
@@ -41,6 +42,9 @@ export class GameView {
     color: 0xffb048, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
   });
   private readonly fireballGeometry = new THREE.IcosahedronGeometry(1, 2);
+  private readonly sky: SkyView;
+  /** The island's own fog, which thins as the camera climbs. */
+  private readonly fogDensity: number;
 
   constructor(private readonly game: Game, quality: QualityPreset, bodies: ReadonlyMap<string, BodyModel>,
     renderer: THREE.WebGLRenderer) {
@@ -55,6 +59,9 @@ export class GameView {
       return view;
     });
     this.scene.add(this.effects.group);
+    this.sky = new SkyView(game, quality);
+    this.scene.add(this.sky.group);
+    this.fogDensity = game.island.def.sky.fogDensity;
     this.setViewport(renderer.domElement.height, 70);
     game.onEvent = (event) => this.onEvent(event);
   }
@@ -62,6 +69,11 @@ export class GameView {
   /** Keeps particle sizes in metres when the window or field of view changes. */
   setViewport(heightPixels: number, fovDegrees: number): void {
     this.effects.setViewport(heightPixels, fovDegrees);
+  }
+
+  /** Where the dropship is drawn this frame, or null when the match has no flight. */
+  shipPosition(alpha: number, out: THREE.Vector3): THREE.Vector3 | null {
+    return this.sky.shipPosition(alpha, out);
   }
 
   /** The living enemies' aim boxes: what the crosshair can land on besides the world. */
@@ -79,9 +91,16 @@ export class GameView {
       const f = view.fighter;
       if (f.alive && f.healTimeLeft > 0) this.effects.healAura(view.group.position, frameTime, f.def.color);
     }
-    this.zone.sync();
+    this.zone.sync(camera.position.y);
+    const player = this.fighters[this.game.player.id]?.group.position ?? camera.position;
+    this.sky.update(alpha, frameTime, camera.position, player);
+    // Seen from the sky the island is hundreds of metres away, so the fog thins up there.
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      const low = THREE.MathUtils.smoothstep(camera.position.y, DROP_VIEW.fullFogBelow, DROP_VIEW.clearAbove);
+      this.scene.fog.density = this.fogDensity * THREE.MathUtils.lerp(1, DROP_VIEW.highFog, low);
+    }
     this.island.syncWards(this.game.wards);
-    this.island.animate(frameTime, camera.position, this.fighters[this.game.player.id]?.group.position ?? camera.position);
+    this.island.animate(frameTime, camera.position, player);
     this.syncBullets(alpha, frameTime);
     this.effects.update(frameTime);
   }
@@ -89,6 +108,7 @@ export class GameView {
   /** Frees GPU memory held by this match's meshes and materials. */
   dispose(): void {
     this.game.onEvent = null;
+    this.sky.dispose();
     disposeObject(this.scene);
     this.effects.dispose();
     this.tracerGeometry.dispose();
@@ -180,7 +200,7 @@ export class GameView {
 
 function disposeObject(root: THREE.Object3D): void {
   root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return;
+    if (!(object instanceof THREE.Mesh || object instanceof THREE.Line)) return;
     if (object.userData.sharedGeometry !== true) object.geometry.dispose();
     const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) material.dispose();

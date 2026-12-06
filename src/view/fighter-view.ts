@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { HITBOX, RIFLE_HOLD } from "../config";
+import { HITBOX, RIFLE_HOLD, SKY_POSE } from "../config";
 import type { Fighter } from "../sim/fighter";
 import { Body, type BodyModel } from "./body-model";
+import { Canopy } from "./canopy-model";
 
 /** How long a fighter flashes white when hurt, and how the body falls when it dies (seconds). */
 const HIT_FLASH = 0.12;
@@ -32,21 +33,35 @@ export class FighterView {
   private readonly healthBar: THREE.Group | null;
   private readonly healthFill: THREE.Mesh | null;
   private readonly lastDrawn = new THREE.Vector3();
+  /**
+   * The body hangs from a pivot at the hips, so a diver tips forward around their middle
+   * rather than around their feet. `inner` puts the feet back at the group's origin.
+   */
+  private readonly tilt = new THREE.Group();
+  private readonly inner = new THREE.Group();
+  private canopy: Canopy | null = null;
+  private skyTime = 0;
 
   constructor(readonly fighter: Fighter, model: BodyModel | null) {
     const { def } = fighter;
+    this.tilt.position.y = SKY_POSE.pivot;
+    this.inner.position.y = -SKY_POSE.pivot;
+    this.tilt.add(this.inner);
+    this.group.add(this.tilt);
+    // Turn first, then tip forward in the turned frame.
+    this.group.rotation.order = "YXZ";
     if (model) {
-      this.body = new Body(model, def);
+      this.body = new Body(model, def, fighter.weapon.id);
       this.gun = null;
       this.flashMaterials = [this.body.material];
-      this.group.add(this.body.mesh);
+      this.inner.add(this.body.mesh);
     } else {
       this.body = null;
       this.gun = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.75), new THREE.MeshStandardMaterial({ color: 0x2a2420 }));
       this.gun.castShadow = true;
       this.gun.position.set(-0.4, 1.2, 0.45);
       this.flashMaterials = this.buildShapes();
-      this.group.add(this.gun);
+      this.inner.add(this.gun);
     }
 
     this.aimProxy = new THREE.Mesh(
@@ -85,7 +100,7 @@ export class FighterView {
     band.position.y = 1.72;
     band.rotation.x = Math.PI / 2;
     for (const mesh of [body, head, band]) mesh.castShadow = true;
-    this.group.add(body, head, band);
+    this.inner.add(body, head, band);
     return [bodyMaterial];
   }
 
@@ -109,6 +124,8 @@ export class FighterView {
    */
   sync(alpha: number, frameTime: number, camera: THREE.Camera): void {
     const f = this.fighter;
+    // Aboard the dropship, fighters are inside the hull.
+    this.group.visible = f.sky !== "ship";
     this.group.position.lerpVectors(f.previousPosition, f.position, alpha);
     this.group.rotation.y = lerpAngle(f.previousYaw, f.yaw, alpha);
     this.hitFlash = Math.max(0, this.hitFlash - frameTime);
@@ -128,11 +145,13 @@ export class FighterView {
       const flat = Math.hypot(aim.x - f.position.x, aim.z - f.position.z);
       const aimPitch = flat > 0.5 ? Math.atan2(aim.y - (f.position.y + RIFLE_HOLD.pivot[1]), flat) : 0;
       if (f.alive) {
+        const sky = f.sky === "dive" || f.sky === "chute" ? f.sky : null;
         this.body.pose({
-          moved, frameTime, maxSpeed: f.def.speed, airborne: !f.grounded, verticalSpeed: f.verticalSpeed, aimPitch,
+          moved, frameTime, maxSpeed: f.runSpeed, airborne: !f.grounded, verticalSpeed: f.verticalSpeed, aimPitch, sky,
         });
       }
     }
+    this.updateSky(frameTime);
     this.lastDrawn.copy(this.group.position);
     if (!f.alive) {
       // Topple backwards, then sink into the ground.
@@ -147,6 +166,21 @@ export class FighterView {
       const ratio = Math.max(0, f.health / f.def.maxHealth);
       this.healthFill.scale.x = Math.max(ratio, 0.001);
       this.healthFill.position.x = -(1 - ratio) / 2;
+    }
+  }
+
+  /** The dive's forward tip, and the parachute. */
+  private updateSky(frameTime: number): void {
+    const f = this.fighter;
+    const target = f.sky === "dive" ? SKY_POSE.diveTilt : 0;
+    this.tilt.rotation.x += (target - this.tilt.rotation.x) * Math.min(1, frameTime * SKY_POSE.tiltRate);
+    if (f.sky === "chute" && !this.canopy) {
+      this.canopy = new Canopy(f.def.accent);
+      this.group.add(this.canopy.group);
+    }
+    if (this.canopy) {
+      this.skyTime += frameTime;
+      this.canopy.update(f.sky === "chute" ? f.chuteOpen : 0, this.skyTime);
     }
   }
 }

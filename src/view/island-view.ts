@@ -33,6 +33,8 @@ export class IslandView {
   private readonly scenery: Scenery;
   private readonly weather: Weather | null;
   private readonly sun: THREE.DirectionalLight;
+  private readonly sky: THREE.Object3D;
+  private readonly haze: THREE.Object3D;
   private readonly sunDirection: THREE.Vector3;
   private readonly waterMaps: THREE.Texture[] = [];
   private readonly shadowTexel: number;
@@ -42,7 +44,10 @@ export class IslandView {
     const rng = createRng(def.layoutSeed ^ SCENERY_SALT);
     this.sunDirection = new THREE.Vector3().setFromSphericalCoords(
       1, THREE.MathUtils.degToRad(90 - def.sky.sunElevation), THREE.MathUtils.degToRad(def.sky.sunAzimuth));
-    this.sun = addSky(scene, renderer, def, this.sunDirection, quality);
+    const sky = addSky(scene, renderer, def, this.sunDirection, quality);
+    this.sun = sky.sun;
+    this.sky = sky.sky;
+    this.haze = sky.haze;
     this.shadowTexel = quality.shadowMapSize > 0 ? (quality.shadowArea * 2) / quality.shadowMapSize : 1;
 
     const terrain = new Terrain(island);
@@ -67,6 +72,8 @@ export class IslandView {
 
   /** Moves what moves on its own (wind, water, weather) and keeps the sun's shadows near you. */
   animate(frameTime: number, camera: THREE.Vector3, focus: THREE.Vector3): void {
+    this.sky.position.copy(camera);
+    this.haze.position.copy(camera);
     this.scenery.animate(frameTime, camera);
     this.weather?.animate(frameTime, camera);
     for (const map of this.waterMaps) map.offset.x += SCENERY.waterFlow * frameTime;
@@ -241,9 +248,20 @@ function edgeFadeTexture(): THREE.CanvasTexture {
  * map, so every surface picks up the sky's colour in its reflections and shading.
  */
 function addSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, def: MapDef, sunDirection: THREE.Vector3,
-  quality: QualityPreset): THREE.DirectionalLight {
+  quality: QualityPreset): { sun: THREE.DirectionalLight; sky: THREE.Object3D; haze: THREE.Object3D } {
+  // The sky and the haze below the horizon follow the camera and are drawn first, without
+  // writing depth, so they sit behind everything. From the dropship, high up, you see far
+  // below the horizon: there the haze, in the fog's colour, meets the fully fogged sea, so
+  // there is no hard line where the sea ends.
   const sky = new Sky();
   sky.scale.setScalar(CAMERA.far * 0.9);
+  sky.renderOrder = -2;
+  const haze = new THREE.Mesh(
+    new THREE.SphereGeometry(CAMERA.far * 0.5, 32, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: def.sky.fogColour, side: THREE.BackSide, depthWrite: false, fog: false }),
+  );
+  haze.renderOrder = -1;
+  scene.add(haze);
   const uniforms = sky.material.uniforms;
   uniforms.turbidity!.value = def.sky.turbidity;
   uniforms.rayleigh!.value = def.sky.rayleigh;
@@ -279,5 +297,5 @@ function addSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, def: MapDef, 
     sun.shadow.normalBias = 0.04;
   }
   scene.add(sun, sun.target);
-  return sun;
+  return { sun, sky, haze };
 }

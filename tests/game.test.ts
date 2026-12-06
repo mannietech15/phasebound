@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { characterById, type CharacterDef } from "../src/characters";
+import { characterById, POWERS, type CharacterDef, type Loadout } from "../src/characters";
 import * as C from "../src/config";
 import { MAPS, type MapDef } from "../src/maps";
 import { initNavigation } from "../src/nav/navigator";
@@ -9,6 +9,7 @@ import { Game } from "../src/sim/game";
 import { edgeRadius, islandFor, isPlayable } from "../src/sim/island";
 import { initPhysics, RapierPhysics } from "../src/sim/physics";
 import { playMatch } from "../scripts/play-match";
+import { weaponById, type WeaponDef } from "../src/weapons";
 
 beforeAll(async () => {
   await initPhysics();
@@ -23,6 +24,15 @@ const FLAT: MapDef = {
   cover: { crates: 0, walls: 0, cars: 0, containers: 0 },
 };
 
+function weapon(id: string): WeaponDef {
+  const def = weaponById(id);
+  if (!def) throw new Error(`No weapon ${id}`);
+  return def;
+}
+
+/** The Talon: one bullet, little spread, so a test shot lands where it's aimed. */
+const RIFLE = weapon("talon");
+
 function fighterDef(id: string): CharacterDef {
   const def = characterById(id);
   if (!def) throw new Error(`No fighter ${id}`);
@@ -33,8 +43,11 @@ function fighterDef(id: string): CharacterDef {
  * A match on seed 1 where only the player and the first bot are left, placed by hand in the
  * middle of the flat test island.
  */
-function duel(playerId: string): { game: Game; player: Fighter; target: Fighter } {
-  const game = new Game(fighterDef(playerId), 1, new RapierPhysics(), islandFor(FLAT));
+function duel(playerId: string, loadout?: Loadout): { game: Game; player: Fighter; target: Fighter } {
+  const def = fighterDef(playerId);
+  const game = new Game(def, 1, new RapierPhysics(), islandFor(FLAT), {
+    drop: false, loadout: loadout ?? { weapon: RIFLE, power: def.power },
+  });
   const [player, target, ...rest] = game.fighters;
   if (!player || !target) throw new Error("Match without fighters");
   for (const other of rest) other.alive = false;
@@ -83,14 +96,14 @@ describe("shooting", () => {
   it("a body shot deals normal damage", () => {
     const { game, player, target } = duel("kael");
     shootAt(game, player, target.position.x, 1.1, target.position.z);
-    expect(target.health).toBeCloseTo(target.def.maxHealth - C.BULLET_DAMAGE, 5);
+    expect(target.health).toBeCloseTo(target.def.maxHealth - RIFLE.damage, 5);
     game.dispose();
   });
 
   it("a headshot deals extra damage", () => {
     const { game, player, target } = duel("kael");
     shootAt(game, player, target.position.x, 1.7, target.position.z);
-    expect(target.health).toBeCloseTo(target.def.maxHealth - C.BULLET_DAMAGE * C.HEADSHOT_MULTIPLIER, 5);
+    expect(target.health).toBeCloseTo(target.def.maxHealth - RIFLE.damage * C.HEADSHOT_MULTIPLIER, 5);
     game.dispose();
   });
 
@@ -99,6 +112,36 @@ describe("shooting", () => {
     target.dashTimeLeft = 10; // dashing in place (no direction) for the whole test
     shootAt(game, player, target.position.x, 1.1, target.position.z);
     expect(target.health).toBe(target.def.maxHealth);
+    game.dispose();
+  });
+
+  it("a shotgun fires a spray of pellets, each doing its own damage", () => {
+    const breaker = weapon("breaker");
+    const { game, player, target } = duel("kael", { weapon: breaker, power: POWERS.dash });
+    place(game, target, 0, 3);
+    shootAt(game, player, target.position.x, 1.1, target.position.z);
+    const lost = target.def.maxHealth - target.health;
+    // Some pellets miss at any range, but up close most land, and every hit is a pellet's worth.
+    expect(lost).toBeGreaterThanOrEqual(breaker.damage * 3);
+    expect(lost).toBeLessThanOrEqual(breaker.damage * breaker.pellets * C.HEADSHOT_MULTIPLIER);
+    game.dispose();
+  });
+
+  it("a bullet is spent after its gun's range", () => {
+    const hornet = weapon("hornet");
+    const { game, player, target } = duel("kael", { weapon: hornet, power: POWERS.dash });
+    place(game, target, 0, hornet.range + 6);
+    shootAt(game, player, target.position.x, 1.1, target.position.z);
+    expect(target.health).toBe(target.def.maxHealth);
+    game.dispose();
+  });
+
+  it("any fighter can carry any power", () => {
+    const { game, player } = duel("kael", { weapon: RIFLE, power: POWERS.heal });
+    player.health = 20;
+    player.controls.power = true;
+    game.step(C.SIM_STEP);
+    expect(player.healTimeLeft).toBeGreaterThan(0);
     game.dispose();
   });
 
@@ -216,9 +259,9 @@ describe("islands", () => {
     game.dispose();
   });
 
-  it(`${C.FIGHTER_COUNT} fighters spawn apart, on dry land, on every island`, () => {
+  it(`${C.FIGHTER_COUNT} fighters start apart, on dry land, on every island (no drop)`, () => {
     for (const def of MAPS) {
-      const game = new Game(fighterDef("kael"), 11, new RapierPhysics(), islandFor(def));
+      const game = new Game(fighterDef("kael"), 11, new RapierPhysics(), islandFor(def), { drop: false });
       expect(game.fighters.length).toBe(C.FIGHTER_COUNT);
       for (const f of game.fighters) {
         expect(isPlayable(game.island, f.position.x, f.position.z), def.name).toBe(true);
@@ -232,7 +275,7 @@ describe("islands", () => {
   });
 
   it("walking up a flight of stairs climbs a whole storey", () => {
-    const game = new Game(fighterDef("kael"), 1, new RapierPhysics(), islandFor(MAPS[0]!));
+    const game = new Game(fighterDef("kael"), 1, new RapierPhysics(), islandFor(MAPS[0]!), { drop: false });
     const [player, ...rest] = game.fighters;
     if (!player) throw new Error("Match without fighters");
     for (const other of rest) other.alive = false;
@@ -244,7 +287,7 @@ describe("islands", () => {
     player.controls.move.set(flight.dirX, flight.dirZ);
     player.controls.aimPoint.set(flight.x + flight.dirX * 20, flight.y + 2, flight.z + flight.dirZ * 20);
     // Twice the flat-ground time: walking up a slope is slower.
-    const steps = Math.ceil((2 * (flight.run + 1.2) / player.def.speed) / C.SIM_STEP);
+    const steps = Math.ceil((2 * (flight.run + 1.2) / player.runSpeed) / C.SIM_STEP);
     for (let i = 0; i < steps; i++) game.step(C.SIM_STEP);
     expect(player.position.y).toBeGreaterThan(flight.y + flight.rise - 0.25);
     expect(player.position.y).toBeLessThan(flight.y + flight.rise + 0.25);
@@ -294,6 +337,83 @@ describe("damage rules", () => {
     for (let t = 0; t < total + 1; t += C.SIM_STEP) game.zone.update(C.SIM_STEP);
     expect(game.zone.radius).toBe(0);
     expect(game.zone.contains(player.position.x, player.position.z)).toBe(false);
+    game.dispose();
+  });
+});
+
+describe("the drop", () => {
+  /** A match on Neon Verge with the drop, nobody steering: everyone falls where the ship let go. */
+  function dropMatch(seed = 4): Game {
+    return new Game(fighterDef("kael"), seed, new RapierPhysics(), islandFor(MAPS[0]!));
+  }
+
+  function stepFor(game: Game, seconds: number): void {
+    for (let t = 0; t < seconds; t += C.SIM_STEP) game.step(C.SIM_STEP);
+  }
+
+  it("everyone rides the ship, jumps together, and nobody can be hurt in the air", () => {
+    const game = dropMatch();
+    expect(game.phase).toBe("flight");
+    expect(game.fighters.every((f) => f.sky === "ship")).toBe(true);
+    game.damage(game.player, 50, null, "test");
+    expect(game.player.health).toBe(game.player.def.maxHealth);
+    stepFor(game, C.DROP.jumpAfter + 0.1);
+    expect(game.phase).toBe("battle");
+    expect(game.fighters.every((f) => f.sky === "dive")).toBe(true);
+    game.damage(game.player, 50, null, "test");
+    expect(game.player.health).toBe(game.player.def.maxHealth);
+    game.dispose();
+  });
+
+  it("everyone lands on the island, and only then can be hurt", () => {
+    const game = dropMatch();
+    stepFor(game, C.DROP.jumpAfter + 60);
+    for (const f of game.fighters) {
+      expect(f.sky).toBeNull();
+      expect(isPlayable(game.island, f.position.x, f.position.z)).toBe(true);
+      expect(f.position.y).toBeGreaterThan(C.ISLAND.waterLevel - C.ISLAND.wadeDepth);
+    }
+    game.damage(game.player, 10, null, "test");
+    expect(game.player.health).toBe(game.player.def.maxHealth - 10);
+    game.dispose();
+  });
+
+  it("a dive falls fast; the parachute slows it to a glide", () => {
+    const game = dropMatch();
+    stepFor(game, C.DROP.jumpAfter + 2.5);
+    expect(game.player.sky).toBe("dive");
+    expect(game.player.verticalSpeed).toBeLessThan(-C.DROP.diveFallSpeed * 0.9);
+    game.player.controls.jump = true; // open it by choice
+    game.step(C.SIM_STEP);
+    expect(game.player.sky).toBe("chute");
+    stepFor(game, C.DROP.chuteOpenTime * 2);
+    expect(game.player.verticalSpeed).toBeCloseTo(-C.DROP.chuteFallSpeed, 0);
+    game.dispose();
+  });
+
+  it("the parachute opens by itself near the ground", () => {
+    const game = dropMatch();
+    let openedAt: number | null = null;
+    game.onEvent = (event) => {
+      if (event.kind === "chute" && event.fighter === game.player) {
+        // How far it was to whatever was below at that moment.
+        openedAt = game.physics.raycast(game.player.position, { x: 0, y: -1, z: 0 }, 400);
+      }
+    };
+    stepFor(game, C.DROP.jumpAfter + 30);
+    expect(openedAt).not.toBeNull();
+    // Opened within the auto-open height of whatever was below, but not absurdly low.
+    expect(openedAt!).toBeLessThanOrEqual(C.DROP.autoOpenHeight + 0.1);
+    expect(openedAt!).toBeGreaterThan(C.DROP.autoOpenHeight - C.DROP.diveFallSpeed * C.SIM_STEP * 2);
+    game.dispose();
+  });
+
+  it("steering can't carry anyone off the island", () => {
+    const game = dropMatch();
+    stepFor(game, C.DROP.jumpAfter);
+    for (const f of game.fighters) f.controls.move.set(1, 0); // everyone heads east, forever
+    stepFor(game, 60);
+    for (const f of game.fighters) expect(isPlayable(game.island, f.position.x, f.position.z)).toBe(true);
     game.dispose();
   });
 });
