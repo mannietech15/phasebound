@@ -41,6 +41,7 @@ export class LobbyView {
   private turnTarget = 0;
   private selected = 0;
   private time = 0;
+  private portrait = false;
 
   constructor(private readonly renderer: THREE.WebGLRenderer, fighters: readonly CharacterDef[],
     bodies: ReadonlyMap<string, BodyModel>, quality: QualityPreset) {
@@ -105,8 +106,11 @@ export class LobbyView {
   resize(): void {
     const size = this.renderer.getSize(new THREE.Vector2());
     this.camera.aspect = size.x / Math.max(size.y, 1);
-    // On narrow screens step back so the fighter still fits.
-    this.camera.position.set(LOBBY.cameraX, LOBBY.cameraHeight, LOBBY.cameraDistance / Math.min(1, this.camera.aspect / 1.2));
+    // Upright phone: the fighter stands centred in the gap between the panels. Otherwise
+    // step back on narrow screens so the fighter still fits beside the info panel.
+    this.portrait = this.camera.aspect < 1;
+    if (this.portrait) this.camera.position.set(0, LOBBY.cameraHeight, LOBBY.portraitDistance);
+    else this.camera.position.set(LOBBY.cameraX, LOBBY.cameraHeight, LOBBY.cameraDistance / Math.min(1, this.camera.aspect / 1.2));
     this.camera.updateProjectionMatrix();
     const pixels = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.composer?.setSize(size.x, size.y);
@@ -136,7 +140,7 @@ export class LobbyView {
     }
     position.needsUpdate = true;
     // A slow drift of the camera, so the room feels alive.
-    this.camera.lookAt(Math.sin(this.time * 0.15) * 0.15, LOBBY.lookHeight, 0);
+    this.camera.lookAt(Math.sin(this.time * 0.15) * 0.15, this.portrait ? LOBBY.portraitLookHeight : LOBBY.lookHeight, 0);
     if (this.composer) this.composer.render(frameTime);
     else this.renderer.render(this.scene, this.camera);
   }

@@ -1,15 +1,17 @@
 import * as THREE from "three";
 import { BotBrain } from "./bots/bot";
 import { CHARACTERS, characterById, type CharacterDef } from "./characters";
-import { CAMERA, DEMO_MAX_SKIP, DEMO_MAX_SPEED, LOBBY, MAX_FRAME_TIME, QUALITY, SIM_STEP } from "./config";
+import { CAMERA, DEMO_MAX_SKIP, DEMO_MAX_SPEED, LOBBY, MAX_FRAME_TIME, QUALITY, SIM_STEP, TOUCH } from "./config";
 import { Input } from "./input/input";
+import { prefersTouch, TouchControls } from "./input/touch";
 import { MAPS, type MapDef } from "./maps";
 import type { Navigator } from "./nav/navigator";
 import type { Fighter } from "./sim/fighter";
-import { Game } from "./sim/game";
+import { Game, type GameEvent } from "./sim/game";
 import { islandFor } from "./sim/island";
 import type { Physics } from "./sim/physics";
 import { createRng } from "./sim/rng";
+import { setUpInstall } from "./ui/install";
 import { Hud } from "./ui/hud";
 import { Lobby } from "./ui/lobby";
 import { DebugOverlay } from "./view/debug-overlay";
@@ -23,14 +25,17 @@ import { chooseQuality, qualityNames, saveQuality } from "./view/quality";
  * mode, and it's also how the game is played automatically in tests and screenshots.
  * `&map=verge` picks the island, `&seed=5` repeats a match, `&skip=30` jumps ahead,
  * `&speed=4` plays faster, `&debug=1` shows performance numbers,
- * `&quality=low|medium|high` picks the graphics preset.
+ * `&quality=low|medium|high` picks the graphics preset, `&touch=1` shows the phone controls.
  */
 const params = new URLSearchParams(location.search);
 const demoId = params.get("demo");
 const demoMap = MAPS.find((m) => m.id === params.get("map")) ?? null;
 const seedParam = Number(params.get("seed"));
 const speed = demoId ? Math.min(Math.max(Number(params.get("speed")) || 1, 1), DEMO_MAX_SPEED) : 1;
-const qualityName = chooseQuality(params);
+/** Phones and tablets get on-screen controls and start on the Low preset. */
+const touchMode = prefersTouch(params);
+document.body.classList.toggle("touch", touchMode);
+const qualityName = chooseQuality(params, touchMode ? "low" : "medium");
 const quality = QUALITY[qualityName];
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
@@ -48,6 +53,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far);
 const input = new Input(canvas);
 const hud = new Hud();
+const touch = touchMode ? new TouchControls(element("touch", HTMLElement)) : null;
 const raycaster = new THREE.Raycaster();
 const debug = params.get("debug") === "1" ? new DebugOverlay(element("debug", HTMLElement), renderer, quality.label) : null;
 
@@ -112,6 +118,8 @@ async function navigatorFor(map: MapDef): Promise<Navigator | null> {
 
 async function startMatch(fighter: CharacterDef, map: MapDef): Promise<void> {
   if (!createPhysics) return;
+  // Must run straight from the tap, before any waiting, or the browser refuses.
+  if (touchMode && !demoId) void goFullscreenLandscape();
   lastPick = { fighter, map };
   lobby?.setBusy(true);
   hud.hideAll();
@@ -135,6 +143,7 @@ async function startMatch(fighter: CharacterDef, map: MapDef): Promise<void> {
   cameraYaw = current.player.yaw;
   cameraPitch = CAMERA.startPitch;
   accumulator = 0;
+  buzzedKills = 0;
   // Demo only: `&skip=30` simulates the first 30 seconds instantly (for screenshots).
   const skip = demoId ? Math.min(Number(params.get("skip")) || 0, DEMO_MAX_SKIP) : 0;
   for (let t = 0; t < skip && !current.isOver; t += SIM_STEP) stepOnce(current);
@@ -144,11 +153,39 @@ async function startMatch(fighter: CharacterDef, map: MapDef): Promise<void> {
   view = new GameView(current, quality, bodies, renderer);
   view.setViewport(renderer.domElement.height, CAMERA.fov);
   renderer.toneMappingExposure = map.sky.exposure;
+  const drawEvent = current.onEvent;
+  current.onEvent = (event) => {
+    drawEvent?.(event);
+    buzz(current, event);
+  };
   lobby?.hide();
   hud.startMatch(current);
+  touch?.setPower(current.player.def.power.kind);
+  // In demo mode a bot plays; `&touch=1` still shows the controls, to look at them.
+  touch?.show(!demoId || params.get("touch") === "1");
+  document.body.classList.add("playing");
   hideIntro();
   input.active = true;
-  if (!demoId) void canvas.requestPointerLock();
+  if (!demoId && !touchMode) void canvas.requestPointerLock();
+}
+
+/** Full screen and sideways, as a phone game should be. Browsers that can't, simply don't. */
+async function goFullscreenLandscape(): Promise<void> {
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    const orientation: unknown = screen.orientation;
+    if (typeof orientation === "object" && orientation !== null && "lock" in orientation && typeof orientation.lock === "function") {
+      await orientation.lock.call(orientation, "landscape");
+    }
+  } catch {
+    // iPhones have no fullscreen for pages; the "turn your phone" hint covers it.
+  }
+}
+
+/** A short vibration when you're hit, and a pattern when you take someone out (phones only). */
+function buzz(current: Game, event: GameEvent): void {
+  if (!touchMode || !("vibrate" in navigator)) return;
+  if (event.kind === "hurt" && event.target === current.player) navigator.vibrate(TOUCH.hurtBuzz);
 }
 
 function backToLobby(): void {
@@ -158,6 +195,8 @@ function backToLobby(): void {
   game = null;
   input.active = false;
   input.unlock();
+  touch?.show(false);
+  document.body.classList.remove("playing");
   hud.hideAll();
   renderer.toneMappingExposure = 1;
   lobby?.show();
@@ -175,8 +214,10 @@ const aimPoint = new THREE.Vector3();
 function readPlayerControls(current: Game, currentView: GameView): void {
   const { player } = current;
   const mouse = input.takeMouseDelta();
-  cameraYaw -= mouse.x * CAMERA.mouseSensitivity;
-  cameraPitch = THREE.MathUtils.clamp(cameraPitch - mouse.y * CAMERA.mouseSensitivity, CAMERA.minPitch, CAMERA.maxPitch);
+  const finger = touch?.takeLook() ?? { x: 0, y: 0 };
+  cameraYaw -= mouse.x * CAMERA.mouseSensitivity + finger.x * TOUCH.lookSensitivity;
+  cameraPitch = THREE.MathUtils.clamp(
+    cameraPitch - mouse.y * CAMERA.mouseSensitivity - finger.y * TOUCH.lookSensitivity, CAMERA.minPitch, CAMERA.maxPitch);
 
   const forward = new THREE.Vector2(Math.sin(cameraYaw), Math.cos(cameraYaw));
   const right = new THREE.Vector2(-forward.y, forward.x);
@@ -185,12 +226,14 @@ function readPlayerControls(current: Game, currentView: GameView): void {
   if (input.isDown("KeyS")) move.sub(forward);
   if (input.isDown("KeyD")) move.add(right);
   if (input.isDown("KeyA")) move.sub(right);
-  player.controls.move.copy(move.lengthSq() > 0 ? move.normalize() : move);
-  player.controls.shoot = input.shooting;
+  if (move.lengthSq() > 0) move.normalize();
+  // The stick is analog: a small push walks, a full push runs.
+  if (touch) move.addScaledVector(forward, touch.move.y).addScaledVector(right, touch.move.x);
+  player.controls.move.copy(move.lengthSq() > 1 ? move.normalize() : move);
   // Kept until a simulation step uses it: at high refresh rates some frames run no step.
-  player.controls.power = player.controls.power || input.takePower();
+  player.controls.power = player.controls.power || input.takePower() || (touch?.takePower() ?? false);
   // The rules clear this themselves when a step reads it, so a press is never lost.
-  if (input.takeJump()) player.controls.jump = true;
+  if (input.takeJump() || touch?.takeJump()) player.controls.jump = true;
 
   // Aim at whatever is under the crosshair. The camera sits behind the player, so the ray
   // starts level with the player: otherwise a wall behind you becomes the aim point and you
@@ -210,6 +253,36 @@ function readPlayerControls(current: Game, currentView: GameView): void {
   else if (worldHit !== null) ray.at(near + worldHit, aimPoint);
   else ray.at(CAMERA.aimFallbackDistance, aimPoint);
   player.controls.aimPoint.copy(aimPoint);
+  // Auto-fire (phones): shoot while the crosshair rests on an enemy in range.
+  const autoFire = touch !== null && touch.autoFire && enemyHit !== undefined && enemyHit.distance - near < TOUCH.autoFireRange;
+  player.controls.shoot = input.shooting || (touch?.shooting ?? false) || autoFire;
+}
+
+const toEnemy = new THREE.Vector3();
+
+/**
+ * Aim assist for touch screens: a thumb can't aim as finely as a mouse, so when an enemy you
+ * can see is just off the crosshair, the camera eases onto them.
+ */
+function assistAim(current: Game, frameTime: number): void {
+  let best: { yaw: number; pitch: number; off: number } | null = null;
+  for (const enemy of current.fighters) {
+    if (enemy.isPlayer || !enemy.alive) continue;
+    toEnemy.set(enemy.position.x, enemy.position.y + 1.25, enemy.position.z).sub(camera.position);
+    const distance = toEnemy.length();
+    if (distance > TOUCH.assistRange + CAMERA.distance) continue;
+    const yaw = Math.atan2(toEnemy.x, toEnemy.z);
+    const pitch = Math.asin(toEnemy.y / distance);
+    const dYaw = Math.atan2(Math.sin(yaw - cameraYaw), Math.cos(yaw - cameraYaw));
+    const off = Math.hypot(dYaw, pitch - cameraPitch);
+    if (off > TOUCH.assistAngle || (best && off >= best.off)) continue;
+    if (!current.physics.lineOfSight(camera.position, toEnemy.add(camera.position))) continue;
+    best = { yaw: cameraYaw + dYaw, pitch, off };
+  }
+  if (!best) return;
+  const t = Math.min(1, TOUCH.assistStrength * frameTime);
+  cameraYaw += (best.yaw - cameraYaw) * t;
+  cameraPitch += (THREE.MathUtils.clamp(best.pitch, CAMERA.minPitch, CAMERA.maxPitch) - cameraPitch) * t;
 }
 
 const pivot = new THREE.Vector3();
@@ -250,6 +323,8 @@ function resize(): void {
 const clock = new THREE.Clock();
 const drawnPlayer = new THREE.Vector3();
 let endShown = false;
+/** The player's kills already celebrated with a vibration. */
+let buzzedKills = 0;
 
 function frame(): void {
   // Clamp so a hidden tab coming back doesn't simulate minutes at once.
@@ -261,7 +336,15 @@ function frame(): void {
   const current = game;
   let steps = 0;
   if (!current.isOver) {
-    if (!demoId && current.player.alive) readPlayerControls(current, view);
+    if (!demoId && current.player.alive) {
+      if (touch) assistAim(current, frameTime);
+      readPlayerControls(current, view);
+    }
+    if (touch) touch.setPowerReady(1 - current.player.powerCooldown / current.player.def.power.cooldown);
+    if (current.player.kills > buzzedKills) {
+      buzzedKills = current.player.kills;
+      if (touchMode && "vibrate" in navigator) navigator.vibrate([...TOUCH.killBuzz]);
+    }
     accumulator += frameTime * speed;
     while (accumulator >= SIM_STEP && !current.isOver) {
       stepOnce(current);
@@ -274,6 +357,8 @@ function frame(): void {
     endShown = true;
     accumulator = SIM_STEP; // show the final state, not a blend toward it
     input.unlock();
+    touch?.show(false);
+    document.body.classList.remove("playing");
     hud.showEnd(current);
     if (demoId) {
       // Read by automated runs (headless Chrome dumps the title); harmless for people.
@@ -285,7 +370,7 @@ function frame(): void {
   drawnPlayer.lerpVectors(current.player.previousPosition, current.player.position, alpha);
   placeCamera(current, drawnPlayer);
   view.sync(alpha, frameTime, camera);
-  hud.update(current, input.locked || demoId !== null);
+  hud.update(current, input.locked || demoId !== null || touchMode);
   renderer.render(view.scene, camera);
   debug?.frame(frameTime, steps, { bullets: current.bullets.length, alive: current.aliveCount });
 }
@@ -317,6 +402,10 @@ function setUpLobby(): void {
 }
 
 async function boot(): Promise<void> {
+  // Installable as an app, and starts offline once visited (production builds only, so the
+  // dev server never serves stale files).
+  if (import.meta.env.PROD && "serviceWorker" in navigator) void navigator.serviceWorker.register("sw.js").catch(() => undefined);
+  setUpInstall(element("install", HTMLButtonElement));
   window.addEventListener("resize", resize);
   resize();
   // The intro shows for a fixed time while everything loads behind it.

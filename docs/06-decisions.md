@@ -13,7 +13,7 @@ recommendation; change the **Status** line to record the answer.
 | D5 | CI and unit tests | P0 | Approved: CI + Vitest |
 | D6 | Bot navigation | P3 | Approved: Recast navigation meshes |
 | D7 | Weapons and loot | P2 (weapons), P6 (loot) | Weapons decided; loot open |
-| D8 | Mobile | P7 (or earlier) | Open |
+| D8 | Mobile | P7 (or earlier) | Decided: phones are a target now, plus an installable PWA |
 | D9 | Parachute timing | P1 | Decided: opens on leaving the ship |
 | D10 | Fighter roster size | P2 | Decided: 4 now, grow to 6+ |
 
@@ -128,7 +128,14 @@ riskier places. Until then everyone gets a sidearm plus one random weapon.
 **Question:** is phone play a priority?
 **Recommendation:** keep P7 after P6, but test the Low preset on a phone at every phase exit
 so it never becomes impossible.
-**Status:** Open
+
+**Decided by the owner (December 2026):** PhaseBound is a phone game at heart, developed in a
+laptop browser. Touch controls and an installable app (PWA) come in now, ahead of P7's other
+items. Built: a floating joystick, drag-to-look, round fire (two), jump, power with a recharge
+ring, auto-fire, light aim assist and vibration, the Low preset by default on phones, layouts
+for a phone held either way, full screen and landscape on Deploy, a web app manifest, a
+hand-written service worker (no new dependency) and app icons drawn from the logo.
+**Status:** Decided
 
 ## D9 · Parachute timing
 

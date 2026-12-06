@@ -295,6 +295,26 @@ export const CAMERA = {
   aimFallbackDistance: 80,
 } as const;
 
+/** Phone and tablet controls (browser only). Sizes in CSS pixels. */
+export const TOUCH = {
+  /** How far the joystick knob can travel from its centre. */
+  stickRadius: 58,
+  /** Below this share of the radius the stick counts as centred. */
+  stickDeadZone: 0.12,
+  /** Camera turn per pixel dragged (radians), before the player's sensitivity setting. */
+  lookSensitivity: 0.0058,
+  /** Aim assist: enemies this close to the crosshair (radians) and distance (metres) pull the aim. */
+  assistAngle: 0.09,
+  assistRange: 55,
+  /** Share of the remaining angle closed per second while the assist holds. */
+  assistStrength: 4,
+  /** Auto-fire shoots when the crosshair is on an enemy this close (metres). */
+  autoFireRange: 45,
+  /** Vibration (milliseconds) when you're hit and when you take someone out. */
+  hurtBuzz: 25,
+  killBuzz: [30, 40, 60],
+} as const;
+
 /** Demo mode limits: `&speed=` steps per frame and `&skip=` seconds. */
 export const DEMO_MAX_SPEED = 50;
 export const DEMO_MAX_SKIP = 240;
@@ -380,6 +400,9 @@ export const LOBBY = {
   cameraHeight: 1.9,
   cameraDistance: 8.2,
   lookHeight: 1.15,
+  /** On an upright phone: further back, aimed higher, so the fighter sits below the info panel. */
+  portraitDistance: 10.5,
+  portraitLookHeight: 1.45,
   /** The fighters stand round a turntable of this radius; the chosen one at the front. */
   ringRadius: 4.6,
   /** How quickly the turntable swings round (share per second). */

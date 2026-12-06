@@ -10,8 +10,8 @@ function isQualityName(value: string | null): value is QualityName {
   return value !== null && Object.hasOwn(QUALITY, value);
 }
 
-/** The preset to use: `?quality=` in the address wins, then the saved choice, then Medium. */
-export function chooseQuality(params: URLSearchParams): QualityName {
+/** The preset to use: `?quality=` in the address wins, then the saved choice, then `fallback`. */
+export function chooseQuality(params: URLSearchParams, fallback: QualityName = DEFAULT): QualityName {
   const fromUrl = params.get("quality");
   if (isQualityName(fromUrl)) return fromUrl;
   let saved: string | null = null;
@@ -20,7 +20,7 @@ export function chooseQuality(params: URLSearchParams): QualityName {
   } catch {
     // Storage can be blocked (private mode, strict settings): fall back to the default.
   }
-  return isQualityName(saved) ? saved : DEFAULT;
+  return isQualityName(saved) ? saved : fallback;
 }
 
 /**

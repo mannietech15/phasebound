@@ -32,6 +32,20 @@ turn the fighters with the arrows (or click one, or press ← →), pick an isla
 | Space | Jump |
 | Esc | Free the mouse |
 
+### On a phone
+
+Open the game on a phone (or add `?touch=1` on a laptop to try it): a joystick appears under
+your left thumb, drag on the right to look, and use the round buttons to fire (hold and drag to
+aim while firing), jump and use your power. **Auto** fires for you when the crosshair is on an
+enemy. Play sideways; Deploy goes full screen.
+
+### Install it as an app
+
+PhaseBound is a progressive web app. In Chrome or Edge, press **Install app** in the lobby (or
+the install icon in the address bar); on Android, *Add to Home screen*; on iPhone, Safari's
+Share menu then *Add to Home Screen*. Once visited, it starts even offline (`npm run build`
+output only; the dev server doesn't register the service worker).
+
 A laptop touchpad may ignore clicks while a key is held ("disable touchpad while typing"),
 so you can't shoot while running. Turn that setting off, or shoot with **F**.
 
@@ -78,7 +92,8 @@ and prints each fighter's win rate. With 20 fighters, a fair one wins about 5% o
 | `src/nav/` | Bot path finding on Recast navigation meshes |
 | `src/bots/` | The bot AI |
 | `src/view/` | Everything drawn with three.js: islands, buildings, scenery, weather, fighters, zone, effects, the lobby stage |
-| `src/ui/`, `src/input/`, `src/main.ts` | Lobby and HUD, keyboard and mouse, and the game loop that ties it together |
+| `src/ui/`, `src/input/`, `src/main.ts` | Lobby, HUD and install button; keyboard, mouse and touch controls; and the game loop that ties it together |
+| `public/manifest.webmanifest`, `public/sw.js` | The installable app: its name, icons and offline cache |
 | `scripts/build-navmesh.ts` | Builds each island's navigation mesh into `public/assets/navmesh/` |
 | `scripts/simulate.ts` | Headless matches for testing and balancing, one worker per CPU core |
 | `tests/` | Unit tests on the rules |

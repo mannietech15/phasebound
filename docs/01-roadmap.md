@@ -229,6 +229,11 @@ The island gets built for real, in the slices set out in [08](08-the-island.md#b
 - Virtual joystick, look by dragging, on-screen buttons you can move, an auto-fire option,
   gyro aim. Low preset tuned for phones.
 
+**Brought forward (December 2026, [D8](06-decisions.md#d8-mobile)):** done: the floating
+joystick, drag-to-look, round buttons, auto-fire, aim assist, vibration, phone layouts for the
+lobby and HUD, and the installable PWA (manifest, service worker, icons). Still to do: buttons
+you can move, gyro aim, tuning the Low preset on a real phone.
+
 ## P8 · Online multiplayer (separate project, needs a server)
 
 - A Node server runs the same rules code, including the lobby and the drop. Players send

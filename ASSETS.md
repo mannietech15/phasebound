@@ -5,6 +5,7 @@ A file that isn't listed here must not be in the repo. Rules: [docs/05-asset-pip
 
 | File(s) | What | Source URL | Author | Licence | Changes we made |
 | --- | --- | --- | --- | --- | --- |
+| `public/icons/*.png` | App and home-screen icons | Made from the owner's logo (the "P" letter) inside a hexagon drawn in HTML/CSS, rendered with headless Chrome | The owner (logo) | As the logo | Cropped, framed, resized to 512, 192, 180 and 32 px |
 | `public/assets/brand/intro.jpg`, `public/assets/brand/logo.jpg` | The PhaseBound logo: the intro screen and the lobby header | Supplied by the owner (`assets-src/phasebound-game-intro*.jpeg`, git-ignored) | The owner | Owner-supplied; the owner confirms the project may use it (if it was made with an image tool, note which one here) | Re-encoded at 1920 px wide; the logo cropped from the second image |
 
 ## Waiting for a licence check (not in the repo)
