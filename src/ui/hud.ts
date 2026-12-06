@@ -13,6 +13,20 @@ export class Hud {
   private readonly end = el("end");
   private shownKills = 0;
 
+  /**
+   * Corner brackets around the enemy the crosshair is locked onto (centre and size in CSS
+   * pixels), and a red crosshair; null hides them.
+   */
+  showLock(box: { x: number; y: number; width: number; height: number } | null): void {
+    const lock = el("lock");
+    lock.hidden = box === null;
+    el("crosshair").classList.toggle("locked", box !== null);
+    if (!box) return;
+    lock.style.transform = `translate(${box.x - box.width / 2}px, ${box.y - box.height / 2}px)`;
+    lock.style.width = `${box.width}px`;
+    lock.style.height = `${box.height}px`;
+  }
+
   /** Hides the end screen and the in-game HUD (back to the lobby). */
   hideAll(): void {
     this.end.hidden = true;

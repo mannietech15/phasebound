@@ -12,12 +12,10 @@ export interface WeaponDef {
   /** What kind of gun it is, shown in the lobby. */
   readonly family: string;
   readonly blurb: string;
-  /** Damage per bullet (per pellet for the shotgun), before headshots. */
+  /** Damage per bullet, before headshots. Every gun fires one bullet per shot. */
   readonly damage: number;
   /** Seconds between shots for a player. Bots fire slower (BOT_FIRE_SLOWDOWN). */
   readonly fireInterval: number;
-  /** Bullets per shot: 1, or a spray of pellets. */
-  readonly pellets: number;
   /** Random spread of each bullet around the aim line (radians). */
   readonly spread: number;
   /** Bullet speed (m/s) and how far a bullet flies before it's spent (m). */
@@ -37,7 +35,6 @@ export const WEAPONS: readonly WeaponDef[] = [
     blurb: "Steady, accurate and good at any range. The one to learn first.",
     damage: 9.5,
     fireInterval: 0.2,
-    pellets: 1,
     spread: 0.012,
     bulletSpeed: 70,
     range: 63,
@@ -49,9 +46,8 @@ export const WEAPONS: readonly WeaponDef[] = [
     name: "Hornet",
     family: "SMG",
     blurb: "Sprays fast and runs quick. Deadly inside buildings, weak across a field.",
-    damage: 5.5,
+    damage: 6,
     fireInterval: 0.095,
-    pellets: 1,
     spread: 0.04,
     bulletSpeed: 60,
     range: 34,
@@ -62,15 +58,14 @@ export const WEAPONS: readonly WeaponDef[] = [
     id: "breaker",
     name: "Breaker",
     family: "Shotgun",
-    blurb: "Seven pellets in a wide burst. Ends fights up close; useless far away.",
-    damage: 6.5,
+    blurb: "One heavy slug a shot. Ends fights up close; falls short across a field.",
+    damage: 36,
     fireInterval: 0.8,
-    pellets: 7,
-    spread: 0.075,
-    bulletSpeed: 55,
-    range: 22,
-    mobility: 1,
-    engageRange: 15,
+    spread: 0.015,
+    bulletSpeed: 65,
+    range: 26,
+    mobility: 1.05,
+    engageRange: 20,
   },
   {
     id: "longwatch",
@@ -78,13 +73,12 @@ export const WEAPONS: readonly WeaponDef[] = [
     family: "Marksman rifle",
     blurb: "Hits hard and flies far and true. Slow between shots, so make each one count.",
     damage: 25,
-    fireInterval: 0.85,
-    pellets: 1,
+    fireInterval: 0.95,
     spread: 0,
     bulletSpeed: 120,
-    range: 140,
+    range: 115,
     mobility: 0.95,
-    engageRange: 70,
+    engageRange: 55,
   },
   {
     id: "lynx",
@@ -93,7 +87,6 @@ export const WEAPONS: readonly WeaponDef[] = [
     blurb: "A heavy pistol. Light in the hand, so you move fastest with it.",
     damage: 12,
     fireInterval: 0.28,
-    pellets: 1,
     spread: 0.02,
     bulletSpeed: 75,
     range: 50,
@@ -106,7 +99,7 @@ export function weaponById(id: string): WeaponDef | undefined {
   return WEAPONS.find((w) => w.id === id);
 }
 
-/** Damage per second for a player who hits every bullet (pellets included). */
+/** Damage per second for a player who hits every bullet. */
 export function weaponDps(weapon: WeaponDef): number {
-  return (weapon.damage * weapon.pellets) / weapon.fireInterval;
+  return weapon.damage / weapon.fireInterval;
 }

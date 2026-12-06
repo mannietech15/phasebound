@@ -9,7 +9,7 @@ import { Game } from "../src/sim/game";
 import { edgeRadius, islandFor, isPlayable } from "../src/sim/island";
 import { initPhysics, RapierPhysics } from "../src/sim/physics";
 import { playMatch } from "../scripts/play-match";
-import { weaponById, type WeaponDef } from "../src/weapons";
+import { weaponById, WEAPONS, type WeaponDef } from "../src/weapons";
 
 beforeAll(async () => {
   await initPhysics();
@@ -115,15 +115,23 @@ describe("shooting", () => {
     game.dispose();
   });
 
-  it("a shotgun fires a spray of pellets, each doing its own damage", () => {
+  it.each(WEAPONS.map((w) => [w.name, w] as const))("the %s fires exactly one bullet per shot", (_name, gun) => {
+    const { game, player, target } = duel("kael", { weapon: gun, power: POWERS.dash });
+    place(game, target, 0, 4);
+    player.controls.aimPoint.set(target.position.x, 1.1, target.position.z);
+    player.controls.shoot = true;
+    game.step(C.SIM_STEP);
+    player.controls.shoot = false;
+    expect(game.bullets.length).toBe(1);
+    game.dispose();
+  });
+
+  it("the shotgun's slug lands its full damage up close", () => {
     const breaker = weapon("breaker");
     const { game, player, target } = duel("kael", { weapon: breaker, power: POWERS.dash });
     place(game, target, 0, 3);
     shootAt(game, player, target.position.x, 1.1, target.position.z);
-    const lost = target.def.maxHealth - target.health;
-    // Some pellets miss at any range, but up close most land, and every hit is a pellet's worth.
-    expect(lost).toBeGreaterThanOrEqual(breaker.damage * 3);
-    expect(lost).toBeLessThanOrEqual(breaker.damage * breaker.pellets * C.HEADSHOT_MULTIPLIER);
+    expect(target.health).toBeCloseTo(target.def.maxHealth - breaker.damage, 5);
     game.dispose();
   });
 

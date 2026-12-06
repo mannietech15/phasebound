@@ -462,25 +462,23 @@ export class Game {
     if (direction.lengthSq() < 0.01) return;
     direction.normalize();
     this.emit({ kind: "shot", fighter, from: start.clone(), direction: direction.clone() });
-    for (let p = 0; p < weapon.pellets; p++) {
-      // Each bullet (each pellet) strays a little from the aim line, by the gun's spread.
-      const heading = direction.clone();
-      if (weapon.spread > 0) {
-        heading.x += (this.shotRng() * 2 - 1) * weapon.spread;
-        heading.y += (this.shotRng() * 2 - 1) * weapon.spread;
-        heading.z += (this.shotRng() * 2 - 1) * weapon.spread;
-        heading.normalize();
-      }
-      this.bullets.push({
-        id: this.nextId++,
-        position: start.clone(),
-        previousPosition: start.clone(),
-        velocity: heading.multiplyScalar(weapon.bulletSpeed),
-        owner: fighter,
-        damage: weapon.damage,
-        life: weapon.range / weapon.bulletSpeed,
-      });
+    // One bullet per shot, straying a little from the aim line by the gun's spread.
+    const heading = direction.clone();
+    if (weapon.spread > 0) {
+      heading.x += (this.shotRng() * 2 - 1) * weapon.spread;
+      heading.y += (this.shotRng() * 2 - 1) * weapon.spread;
+      heading.z += (this.shotRng() * 2 - 1) * weapon.spread;
+      heading.normalize();
     }
+    this.bullets.push({
+      id: this.nextId++,
+      position: start.clone(),
+      previousPosition: start.clone(),
+      velocity: heading.multiplyScalar(weapon.bulletSpeed),
+      owner: fighter,
+      damage: weapon.damage,
+      life: weapon.range / weapon.bulletSpeed,
+    });
   }
 
   private updateBullets(dt: number): void {

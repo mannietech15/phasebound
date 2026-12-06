@@ -505,6 +505,16 @@ button.quiet:hover { background: rgba(224, 36, 58, 0.15) !important; }
 #crosshair::before, #crosshair::after { content: ""; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
 #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
 #crosshair::after { top: 10px; left: 0; width: 22px; height: 2px; }
+#crosshair.locked::before, #crosshair.locked::after { background: var(--red-hot); }
+/* Lock-on: four corner brackets framing the locked enemy. */
+#lock { position: absolute; left: 0; top: 0; pointer-events: none; transition: transform 0.05s linear, width 0.05s, height 0.05s; }
+#lock[hidden] { display: none; }
+#lock i { position: absolute; width: 28%; height: 18%; border: 0 solid var(--red-hot); filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)); }
+#lock i:nth-child(1) { left: 0; top: 0; border-top-width: 3px; border-left-width: 3px; }
+#lock i:nth-child(2) { right: 0; top: 0; border-top-width: 3px; border-right-width: 3px; }
+#lock i:nth-child(3) { left: 0; bottom: 0; border-bottom-width: 3px; border-left-width: 3px; }
+#lock i:nth-child(4) { right: 0; bottom: 0; border-bottom-width: 3px; border-right-width: 3px; }
+body.in-sky #lock { display: none; }
 #hint { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); margin: 0; font: 700 0.85rem var(--mono); letter-spacing: 0.2em; text-transform: uppercase; }
 
 .bottom { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; }

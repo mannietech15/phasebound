@@ -68,7 +68,7 @@ export const POWERS: Readonly<Record<PowerKind, Power>> = {
     kind: "heal",
     name: "Tidemend",
     description: "Call the tide back into you: heal 25 health over 3 seconds. Taking damage breaks it.",
-    cooldown: 20,
+    cooldown: 24,
   },
 };
 
