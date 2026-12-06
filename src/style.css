@@ -79,23 +79,171 @@ button:focus-visible, select:focus-visible, [role="radio"]:focus-visible { outli
   from { opacity: 0; transform: scale(1.06); }
   to { opacity: 1; transform: scale(1); }
 }
-.intro-status {
+/* A dark floor under the bar, so it reads over any picture. */
+#intro::after {
+  content: "";
   position: absolute;
-  left: 50%;
-  bottom: 9vh;
-  width: min(360px, 70vw);
-  transform: translateX(-50%);
-  text-align: center;
+  inset: auto 0 0;
+  height: 42%;
+  background: linear-gradient(rgba(0, 0, 0, 0), rgba(4, 1, 3, 0.88));
+  pointer-events: none;
 }
-#loading-status {
-  margin: 0 0 0.6rem;
+
+/* ── The loading bar: a machined frame, glowing chevron segments, a white-hot leading edge ── */
+.loader {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: calc(7vh + var(--sab));
+  width: min(680px, calc(100vw - 2.4rem - var(--sal) - var(--sar)));
+  transform: translateX(-50%);
+  animation: loader-in 0.7s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes loader-in { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.loader-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 0.55rem; }
+.loader-label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--text);
+  font: 700 1rem/1 var(--mono);
+  letter-spacing: 0.5em;
+  text-transform: uppercase;
+  text-shadow: 0 0 12px rgba(255, 59, 80, 0.65);
+  animation: loader-flicker 3.2s steps(1) infinite;
+}
+@keyframes loader-flicker {
+  0%, 100% { opacity: 1; }
+  41% { opacity: 0.55; }
+  42% { opacity: 1; }
+  44% { opacity: 0.7; }
+  45% { opacity: 1; }
+}
+.loader-dots { display: inline-flex; gap: 5px; }
+.loader-dots i { width: 6px; height: 6px; background: var(--red-hot); box-shadow: 0 0 8px var(--red-hot); animation: loader-dot 1.2s infinite; }
+.loader-dots i:nth-child(2) { animation-delay: 0.2s; }
+.loader-dots i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes loader-dot { 0%, 60%, 100% { opacity: 0.15; } 20% { opacity: 1; } }
+.loader-percent { margin: 0; line-height: 0.8; white-space: nowrap; }
+.loader-percent b {
+  color: #fff;
+  font: 800 clamp(2.2rem, 6vw, 3.4rem)/0.8 var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  text-shadow: 0 0 22px rgba(255, 42, 64, 0.75), 0 0 2px #fff;
+}
+.loader-percent small { margin-left: 0.2rem; color: var(--red-hot); font: 700 1.1rem var(--mono); }
+
+/* The frame: a hairline box with bright corner brackets and tick marks under it. */
+.loader-frame {
+  position: relative;
+  padding: 5px;
+  border: 1px solid rgba(224, 36, 58, 0.4);
+  background: rgba(10, 3, 6, 0.8);
+  box-shadow: 0 0 28px rgba(224, 36, 58, 0.22), inset 0 0 14px rgba(0, 0, 0, 0.8);
+}
+.loader-frame::before {
+  --b: linear-gradient(var(--red-hot), var(--red-hot));
+  content: "";
+  position: absolute;
+  inset: -5px;
+  /* Eight short strokes make the four L-shaped corner brackets. */
+  background:
+    var(--b) left top / 22px 2px no-repeat, var(--b) left top / 2px 12px no-repeat,
+    var(--b) right top / 22px 2px no-repeat, var(--b) right top / 2px 12px no-repeat,
+    var(--b) left bottom / 22px 2px no-repeat, var(--b) left bottom / 2px 12px no-repeat,
+    var(--b) right bottom / 22px 2px no-repeat, var(--b) right bottom / 2px 12px no-repeat;
+  filter: drop-shadow(0 0 4px rgba(255, 59, 80, 0.8));
+  pointer-events: none;
+}
+.loader-frame::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: -11px;
+  height: 5px;
+  background: repeating-linear-gradient(90deg, rgba(224, 36, 58, 0.7) 0 1px, transparent 1px 5%);
+  pointer-events: none;
+}
+.loader-track {
+  position: relative;
+  height: 20px;
+  overflow: hidden;
+  background: repeating-linear-gradient(115deg, rgba(224, 36, 58, 0.13) 0 11px, transparent 11px 15px);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+.loader-fill {
+  position: relative;
+  display: block;
+  width: 0;
+  height: 100%;
+  overflow: hidden;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.25)),
+    repeating-linear-gradient(115deg, #ff3046 0 11px, #9c0f22 11px 15px);
+  box-shadow: 0 0 18px rgba(255, 42, 64, 0.9);
+}
+/* A band of light sweeping through the filled part. */
+.loader-fill::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -40%;
+  width: 40%;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0), rgba(255, 220, 225, 0.55), rgba(255, 255, 255, 0));
+  animation: loader-sheen 1.6s linear infinite;
+}
+@keyframes loader-sheen { to { left: 110%; } }
+/* The white-hot leading edge. */
+.loader-fill::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 4px;
+  background: #fff;
+  box-shadow: 0 0 10px #fff, 0 0 22px #ff3b50, -6px 0 18px rgba(255, 120, 130, 0.9);
+  animation: loader-edge 0.5s ease-in-out infinite alternate;
+}
+@keyframes loader-edge { from { opacity: 0.7; } to { opacity: 1; } }
+.loader.complete .loader-fill { animation: loader-done 0.45s ease-out; }
+@keyframes loader-done { 0% { filter: brightness(2.2); } 100% { filter: brightness(1); } }
+
+.loader-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 1.05rem;
   color: var(--text-dim);
-  font: 500 0.78rem/1.4 var(--mono);
-  letter-spacing: 0.18em;
+  font: 600 0.62rem var(--mono);
+  letter-spacing: 0.32em;
   text-transform: uppercase;
 }
-.progress { height: 2px; background: rgba(224, 36, 58, 0.18); }
-.progress i { display: block; width: 0; height: 100%; background: var(--red); transition: width 0.3s ease; }
+.loader-blocks { display: flex; gap: 4px; }
+.loader-blocks i { width: 14px; height: 4px; background: rgba(224, 36, 58, 0.25); animation: loader-block 1.5s infinite; }
+.loader-blocks i:nth-child(2) { animation-delay: 0.15s; }
+.loader-blocks i:nth-child(3) { animation-delay: 0.3s; }
+.loader-blocks i:nth-child(4) { animation-delay: 0.45s; }
+.loader-blocks i:nth-child(5) { animation-delay: 0.6s; }
+@keyframes loader-block { 0%, 100% { background: rgba(224, 36, 58, 0.25); } 30% { background: var(--red-hot); box-shadow: 0 0 6px var(--red-hot); } }
+
+/* If the game can't start, the message replaces "Loading". */
+.loader.failed .loader-label { color: var(--amber); font-size: 0.8rem; letter-spacing: 0.08em; line-height: 1.4; text-transform: none; animation: none; }
+.loader.failed .loader-dots, .loader.failed .loader-percent { display: none; }
+
+@media (max-width: 560px) {
+  .loader-label { font-size: 0.85rem; letter-spacing: 0.38em; }
+  .loader-track { height: 16px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .loader { bottom: calc(4vh + var(--sab)); width: min(560px, 70vw); }
+  .loader-percent b { font-size: 2rem; }
+  .loader-foot { margin-top: 0.8rem; }
+}
 
 /* ── Lobby ─────────────────────────────────────────────────────────────────────────────── */
 #lobby {

@@ -22,9 +22,15 @@
 
     <section id="intro" aria-label="PhaseBound">
       <img src="/assets/brand/intro.jpg" alt="PhaseBound" />
-      <div class="intro-status">
-        <p id="loading-status" role="status">Starting up</p>
-        <div class="progress"><i id="loading-bar"></i></div>
+      <div id="loader" class="loader" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="loader-head">
+          <p class="loader-label"><span id="loading-status">Loading</span><span class="loader-dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
+          <p class="loader-percent" aria-hidden="true"><b id="loading-percent">000</b><small>%</small></p>
+        </div>
+        <div class="loader-frame">
+          <div class="loader-track"><i id="loading-bar" class="loader-fill"></i></div>
+        </div>
+        <div class="loader-foot" aria-hidden="true"><span>PhaseBound</span><span class="loader-blocks"><i></i><i></i><i></i><i></i><i></i></span></div>
       </div>
     </section>
 

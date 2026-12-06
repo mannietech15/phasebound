@@ -13,6 +13,7 @@ import type { Physics } from "./sim/physics";
 import { createRng } from "./sim/rng";
 import { setUpInstall } from "./ui/install";
 import { Hud } from "./ui/hud";
+import { Loader } from "./ui/loader";
 import { Lobby } from "./ui/lobby";
 import { DebugOverlay } from "./view/debug-overlay";
 import { type BodyModel, loadBodyModel } from "./view/body-model";
@@ -80,19 +81,24 @@ let lastPick: { fighter: CharacterDef; map: MapDef; loadout: Loadout } | null = 
 
 // ── The intro screen, also used while loading ──────────────────────────────────────────────
 const intro = element("intro", HTMLElement);
+const loader = new Loader(element("loader", HTMLElement), element("loading-bar", HTMLElement),
+  element("loading-percent", HTMLElement), element("loading-status", HTMLElement));
 
-function showStatus(message: string, progress: number): void {
+/** Shows the intro screen with the loading bar at `progress` (0 to 1). It only ever says "Loading". */
+function showStatus(progress: number): void {
   intro.hidden = false;
   intro.classList.remove("leaving");
-  element("loading-status", HTMLElement).textContent = message;
-  element("loading-bar", HTMLElement).style.width = `${Math.round(progress * 100)}%`;
+  loader.set(progress);
 }
 
+/** Fills the bar to 100%, then fades the intro screen out. */
 function hideIntro(): void {
-  intro.classList.add("leaving");
-  setTimeout(() => {
-    if (intro.classList.contains("leaving")) intro.hidden = true;
-  }, 650);
+  void loader.finish().then(() => {
+    intro.classList.add("leaving");
+    setTimeout(() => {
+      if (intro.classList.contains("leaving")) intro.hidden = true;
+    }, 650);
+  });
 }
 
 /** Lets the browser paint (the status text) before a long piece of work. */
@@ -125,10 +131,10 @@ async function startMatch(fighter: CharacterDef, map: MapDef, loadout: Loadout):
   lastPick = { fighter, map, loadout };
   lobby?.setBusy(true);
   hud.hideAll();
-  showStatus(`Deploying to ${map.name}`, 0.2);
+  showStatus(0.05);
   await nextPaint();
   const nav = await navigatorFor(map);
-  showStatus(`Deploying to ${map.name}`, 0.5);
+  showStatus(0.5);
   await nextPaint();
 
   view?.dispose();
@@ -152,7 +158,7 @@ async function startMatch(fighter: CharacterDef, map: MapDef, loadout: Loadout):
   for (let t = 0; t < skip && !current.isOver; t += SIM_STEP) stepOnce(current);
   // Skipped past the jump: look down as a diver would.
   if (current.player.sky === "dive" || current.player.sky === "chute") cameraPitch = DROP_VIEW.jumpPitch;
-  showStatus(`Deploying to ${map.name}`, 0.8);
+  showStatus(0.8);
   await nextPaint();
   // Created after the skip, so the skipped seconds don't leave a pile of sparks and flashes.
   view = new GameView(current, quality, bodies, renderer);
@@ -492,24 +498,24 @@ async function boot(): Promise<void> {
   resize();
   // The intro shows for a fixed time while everything loads behind it.
   const introShown = new Promise((resolve) => setTimeout(resolve, demoId ? 0 : LOBBY.introSeconds * 1000));
-  showStatus("Loading the physics engine", 0.1);
+  showStatus(0.08);
   try {
     // Separate downloads, so the page and the intro appear first.
     const physics = await import("./sim/physics");
     await physics.initPhysics();
     createPhysics = () => new physics.RapierPhysics();
-    showStatus("Loading navigation", 0.4);
+    showStatus(0.4);
     const navigation = await import("./nav/navigator");
     await navigation.initNavigation();
     loadNavigator = (bytes) => navigation.Navigator.fromBytes(bytes);
-    showStatus("Loading the fighters", 0.6);
+    showStatus(0.6);
     for (const name of new Set(CHARACTERS.map((def) => def.model))) {
       const model = await loadBodyModel(name);
       if (model) bodies.set(name, model);
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    showStatus(`The game couldn't start in this browser (${reason}).`, 0);
+    loader.fail(`The game couldn't start in this browser (${reason}).`);
     return;
   }
   element("again", HTMLButtonElement).addEventListener("click", () => {
@@ -528,7 +534,7 @@ async function boot(): Promise<void> {
     await startMatch(fighter, demoMap ?? MAPS[0]!, loadout);
     return;
   }
-  showStatus("Ready", 1);
+  showStatus(1);
   setUpLobby();
   await introShown;
   lobby?.show();
