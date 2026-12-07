@@ -80,7 +80,7 @@ export class Lobby {
   private readonly best = {
     health: Math.max(...CHARACTERS.map((c) => c.maxHealth)),
     speed: Math.max(...CHARACTERS.map((c) => c.speed)),
-    damage: Math.max(...WEAPONS.map((w) => w.damage * w.pellets)),
+    damage: Math.max(...WEAPONS.map((w) => w.damage)),
     rate: Math.max(...WEAPONS.map((w) => 1 / w.fireInterval)),
     range: Math.max(...WEAPONS.map((w) => w.range)),
   };
@@ -286,8 +286,7 @@ export class Lobby {
       button.classList.toggle("is-signature", w.id === this.fighter.weapon);
     });
     el("weapon-blurb").textContent = weapon.blurb;
-    const perShot = weapon.damage * weapon.pellets;
-    this.meter("damage", perShot / this.best.damage, weapon.pellets > 1 ? `${weapon.pellets}×${weapon.damage}` : String(weapon.damage));
+    this.meter("damage", weapon.damage / this.best.damage, String(weapon.damage));
     const rate = 1 / weapon.fireInterval;
     this.meter("rate", rate / this.best.rate, `${rate.toFixed(1)}/s`);
     this.meter("range", weapon.range / this.best.range, `${weapon.range} m`);

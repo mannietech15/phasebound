@@ -412,6 +412,28 @@ export const CLOUDS = {
   textureSize: 256,
 } as const;
 
+/**
+ * Lock-on aim assist for the player (browser only, src/input/aim-assist.ts). An enemy locks
+ * when the crosshair passes within BOTH the angle (radians) and the distance (metres) of their
+ * chest or head, inside the gun's range and in plain sight. Thumbs get a wider cone than a mouse.
+ */
+export const AIM_ASSIST = {
+  mouseAngle: 0.05,
+  mouseMiss: 1.1,
+  touchAngle: 0.1,
+  touchMiss: 1.9,
+  /** A locked target stays locked inside a cone this much wider, so it doesn't flicker. */
+  keepScale: 1.6,
+  /** Where on a fighter the shot goes (above their feet), and the player's eye for sight checks. */
+  chestHeight: 1.15,
+  headHeight: 1.62,
+  eyeHeight: 1.5,
+  /** How fast the camera eases onto a locked target (share of the gap per second). */
+  mouseFiringPull: 2.5,
+  touchPull: 3,
+  touchFiringPull: 7,
+} as const;
+
 /** Phone and tablet controls (browser only). Sizes in CSS pixels. */
 export const TOUCH = {
   /** How far the joystick knob can travel from its centre. */
@@ -420,12 +442,7 @@ export const TOUCH = {
   stickDeadZone: 0.12,
   /** Camera turn per pixel dragged (radians), before the player's sensitivity setting. */
   lookSensitivity: 0.0058,
-  /** Aim assist: enemies this close to the crosshair (radians) and distance (metres) pull the aim. */
-  assistAngle: 0.09,
-  assistRange: 55,
-  /** Share of the remaining angle closed per second while the assist holds. */
-  assistStrength: 4,
-  /** Auto-fire shoots when the crosshair is on an enemy this close (metres). */
+  /** Auto-fire shoots when the crosshair is on (or locked onto) an enemy this close (metres). */
   autoFireRange: 45,
   /** Vibration (milliseconds) when you're hit and when you take someone out. */
   hurtBuzz: 25,
@@ -815,6 +832,13 @@ export const EFFECTS = {
   flashSizeFire: 1.4,
   flashLife: 0.06,
   sparkSpeed: 9,
+  /**
+   * Sparks at the muzzle fly out sideways, slowly and briefly: sparks flying forward at speed
+   * looked like several bullets leaving the gun, when every shot is one bullet.
+   */
+  muzzleSparks: 3,
+  muzzleSparksFire: 5,
+  muzzleSparkSpeed: 2.2,
   /** Particles per second trailing each fireball. */
   fireballTrailRate: 160,
   fireballSize: 0.9,

@@ -70,14 +70,19 @@ export class Effects {
     this.glowMap.dispose();
   }
 
-  /** The flash at a gun's muzzle: a bright star, a puff of sparks and a wisp of smoke. */
+  /**
+   * The flash at a gun's muzzle: a bright star, a few small sparks thrown out to the sides and a
+   * wisp of smoke. Nothing but the bullet's own tracer flies forward, so a shot reads as one bullet.
+   */
   muzzleFlash(at: THREE.Vector3, direction: THREE.Vector3, fiery: boolean): void {
     this.flash(at, fiery ? E.flashSizeFire : E.flashSize, fiery ? 0xff7a2a : 0xffd27a, E.flashLife);
-    for (let i = 0; i < (fiery ? 10 : 5); i++) {
-      randomDirection(v).multiplyScalar(0.35).add(direction).normalize().multiplyScalar(E.sparkSpeed * (0.5 + Math.random()));
+    for (let i = 0; i < (fiery ? E.muzzleSparksFire : E.muzzleSparks); i++) {
+      // A random direction with its forward part removed: out to the side of the barrel.
+      randomDirection(v);
+      v.addScaledVector(direction, -v.dot(direction)).normalize().multiplyScalar(E.muzzleSparkSpeed * (0.5 + Math.random()));
       this.glow.spawn({
-        position: at, velocity: v, life: 0.08 + Math.random() * 0.08, size: [0.13, 0.03],
-        colour: [0xfff3c0, fiery ? 0xff4a10 : 0xffa040], opacity: [1, 0], drag: 6,
+        position: at, velocity: v, life: 0.04 + Math.random() * 0.04, size: [0.07, 0.02],
+        colour: [0xfff3c0, fiery ? 0xff4a10 : 0xffa040], opacity: [0.9, 0], drag: 8,
       });
     }
     this.smoke.spawn({

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { BotBrain } from "./bots/bot";
 import { CHARACTERS, characterById, type CharacterDef, defaultLoadout, type Loadout, POWER_LIST } from "./characters";
-import { CAMERA, DEMO_MAX_SKIP, DEMO_MAX_SPEED, DROP, DROP_VIEW, LOBBY, MAX_FRAME_TIME, QUALITY, SIM_STEP, TOUCH } from "./config";
+import { AIM_ASSIST, CAMERA, DEMO_MAX_SKIP, DEMO_MAX_SPEED, DROP, DROP_VIEW, LOBBY, MAX_FRAME_TIME, QUALITY, SIM_STEP, TOUCH } from "./config";
+import { AimAssist, type Lock } from "./input/aim-assist";
 import { Input } from "./input/input";
 import { prefersTouch, TouchControls } from "./input/touch";
 import { MAPS, type MapDef } from "./maps";
@@ -151,6 +152,8 @@ async function startMatch(fighter: CharacterDef, map: MapDef, loadout: Loadout):
   cameraYaw = current.player.yaw;
   cameraPitch = CAMERA.startPitch;
   cameraMode = null;
+  aimAssist.reset();
+  currentLock = null;
   accumulator = 0;
   buzzedKills = 0;
   // Demo only: `&skip=30` simulates the first 30 seconds instantly (for screenshots).
@@ -230,9 +233,14 @@ function stepOnce(current: Game): void {
 
 const rayStart = new THREE.Vector3();
 const aimPoint = new THREE.Vector3();
+const toLock = new THREE.Vector3();
+const SCREEN_CENTRE = new THREE.Vector2(0, 0);
+const aimAssist = new AimAssist();
+/** The enemy the crosshair is locked onto this frame, if any. */
+let currentLock: Lock | null = null;
 
 /** Turns keyboard and mouse into the player's controls, relative to where the camera looks. */
-function readPlayerControls(current: Game, currentView: GameView): void {
+function readPlayerControls(current: Game, currentView: GameView, frameTime: number): void {
   const { player } = current;
   const mouse = input.takeMouseDelta();
   const finger = touch?.takeLook() ?? { x: 0, y: 0 };
@@ -273,38 +281,60 @@ function readPlayerControls(current: Game, currentView: GameView): void {
   if (enemyHit) aimPoint.copy(enemyHit.point);
   else if (worldHit !== null) ray.at(near + worldHit, aimPoint);
   else ray.at(CAMERA.aimFallbackDistance, aimPoint);
+  // Lock-on: when the crosshair is already close to an enemy, the shot goes to them.
+  currentLock = aimAssist.find(current, ray.origin, ray.direction, touch !== null);
+  if (currentLock) aimPoint.copy(currentLock.aim);
   player.controls.aimPoint.copy(aimPoint);
-  // Auto-fire (phones): shoot while the crosshair rests on an enemy in range.
-  const autoFire = touch !== null && touch.autoFire && enemyHit !== undefined && enemyHit.distance - near < TOUCH.autoFireRange;
-  player.controls.shoot = input.shooting || (touch?.shooting ?? false) || autoFire;
+  // Auto-fire (phones): shoot while the crosshair rests on, or is locked onto, an enemy in range.
+  const onEnemy = currentLock !== null || (enemyHit !== undefined && enemyHit.distance - near < TOUCH.autoFireRange);
+  const autoFire = touch !== null && touch.autoFire && onEnemy
+    && (currentLock === null || currentLock.aim.distanceTo(player.position) < TOUCH.autoFireRange);
+  const firing = input.shooting || (touch?.shooting ?? false) || autoFire;
+  player.controls.shoot = firing;
+  if (currentLock) pullCamera(currentLock, firing, frameTime);
 }
 
-const toEnemy = new THREE.Vector3();
-
 /**
- * Aim assist for touch screens: a thumb can't aim as finely as a mouse, so when an enemy you
- * can see is just off the crosshair, the camera eases onto them.
+ * Eases the camera towards the locked target, so the crosshair follows them. A mouse is
+ * precise, so it only gets a gentle pull while firing; a thumb gets help all the time.
  */
-function assistAim(current: Game, frameTime: number): void {
-  if (current.player.inSky) return;
-  let best: { yaw: number; pitch: number; off: number } | null = null;
-  for (const enemy of current.fighters) {
-    if (enemy.isPlayer || !enemy.alive) continue;
-    toEnemy.set(enemy.position.x, enemy.position.y + 1.25, enemy.position.z).sub(camera.position);
-    const distance = toEnemy.length();
-    if (distance > TOUCH.assistRange + CAMERA.distance) continue;
-    const yaw = Math.atan2(toEnemy.x, toEnemy.z);
-    const pitch = Math.asin(toEnemy.y / distance);
-    const dYaw = Math.atan2(Math.sin(yaw - cameraYaw), Math.cos(yaw - cameraYaw));
-    const off = Math.hypot(dYaw, pitch - cameraPitch);
-    if (off > TOUCH.assistAngle || (best && off >= best.off)) continue;
-    if (!current.physics.lineOfSight(camera.position, toEnemy.add(camera.position))) continue;
-    best = { yaw: cameraYaw + dYaw, pitch, off };
+function pullCamera(lock: Lock, firing: boolean, frameTime: number): void {
+  const strength = touch
+    ? (firing ? AIM_ASSIST.touchFiringPull : AIM_ASSIST.touchPull)
+    : (firing ? AIM_ASSIST.mouseFiringPull : 0);
+  if (strength === 0) return;
+  toLock.subVectors(lock.aim, camera.position);
+  const distance = toLock.length();
+  if (distance < 0.5) return;
+  const yaw = Math.atan2(toLock.x, toLock.z);
+  const pitch = Math.asin(toLock.y / distance);
+  const t = Math.min(1, strength * frameTime);
+  cameraYaw += Math.atan2(Math.sin(yaw - cameraYaw), Math.cos(yaw - cameraYaw)) * t;
+  cameraPitch += (THREE.MathUtils.clamp(pitch, CAMERA.minPitch, CAMERA.maxPitch) - cameraPitch) * t;
+}
+
+const lockFeet = new THREE.Vector3();
+const lockTop = new THREE.Vector3();
+
+/** Frames the locked enemy on screen with corner brackets (or hides them). */
+function showLock(): void {
+  const enemy = currentLock?.enemy;
+  if (!enemy) {
+    hud.showLock(null);
+    return;
   }
-  if (!best) return;
-  const t = Math.min(1, TOUCH.assistStrength * frameTime);
-  cameraYaw += (best.yaw - cameraYaw) * t;
-  cameraPitch += (THREE.MathUtils.clamp(best.pitch, CAMERA.minPitch, CAMERA.maxPitch) - cameraPitch) * t;
+  lockFeet.copy(enemy.position).project(camera);
+  lockTop.set(enemy.position.x, enemy.position.y + AIM_ASSIST.headHeight + 0.25, enemy.position.z).project(camera);
+  if (lockFeet.z > 1 || lockTop.z > 1) {
+    hud.showLock(null);
+    return;
+  }
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const top = (1 - lockTop.y) * 0.5 * height;
+  const bottom = (1 - lockFeet.y) * 0.5 * height;
+  const tall = Math.max(18, bottom - top);
+  hud.showLock({ x: (lockFeet.x + 1) * 0.5 * width, y: top + tall / 2, width: tall * 0.62, height: tall });
 }
 
 const pivot = new THREE.Vector3();
@@ -422,8 +452,13 @@ function frame(): void {
   let steps = 0;
   if (!current.isOver) {
     if (!demoId && current.player.alive) {
-      if (touch) assistAim(current, frameTime);
-      readPlayerControls(current, view);
+      readPlayerControls(current, view, frameTime);
+    } else if (demoId) {
+      // Demo: the bot aims for itself, but the lock is still shown, as a player would see it.
+      raycaster.setFromCamera(SCREEN_CENTRE, camera);
+      currentLock = aimAssist.find(current, raycaster.ray.origin, raycaster.ray.direction, touch !== null);
+    } else {
+      currentLock = null;
     }
     if (touch) {
       touch.setPowerReady(1 - current.player.powerCooldown / current.player.power.cooldown);
@@ -457,6 +492,7 @@ function frame(): void {
   const alpha = Math.min(1, accumulator / SIM_STEP);
   drawnPlayer.lerpVectors(current.player.previousPosition, current.player.position, alpha);
   placeCamera(current, view, drawnPlayer, alpha, frameTime);
+  showLock();
   view.sync(alpha, frameTime, camera);
   hud.update(current, input.locked || demoId !== null || touchMode, altitude(current, drawnPlayer), touchMode);
   renderer.render(view.scene, camera);

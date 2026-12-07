@@ -82,7 +82,7 @@ Each fighter has a signature gun and power, but any fighter can take any gun and
 | --- | --- | --- |
 | Talon | Assault rifle | Steady and accurate at any range |
 | Hornet | SMG | Fast spray up close; you run 7% faster |
-| Breaker | Shotgun | Seven pellets that end fights inside 20 m; you run 5% faster |
+| Breaker | Shotgun | One heavy slug that ends fights inside 20 m; you run 5% faster |
 | Longwatch | Marksman rifle | 25 damage a shot, flies 115 m; slow between shots |
 | Lynx | Sidearm | A heavy pistol; you run 10% faster |
 
