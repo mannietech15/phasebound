@@ -15,6 +15,20 @@ function savedFingerprints(): Record<string, string> {
 }
 
 describe("islands", () => {
+  it("a stacked container sits on top of the one below, not inside it", () => {
+    let stacks = 0;
+    for (const map of MAPS) {
+      const containers = islandFor(map).boxes.filter((b) => b.kind === "container");
+      for (const upper of containers) {
+        const lower = containers.find((b) => b !== upper && b.x === upper.x && b.z === upper.z && b.y < upper.y);
+        if (!lower) continue;
+        stacks++;
+        expect(upper.y).toBeCloseTo(lower.y + lower.height, 6);
+      }
+    }
+    expect(stacks).toBeGreaterThan(0); // the islands do stack some
+  });
+
   it("each saved navigation mesh matches its island (else run npm run build-navmesh)", () => {
     const saved = savedFingerprints();
     for (const def of MAPS) expect(saved[def.id], def.name).toBe(soupFingerprint(islandTriangles(islandFor(def))));

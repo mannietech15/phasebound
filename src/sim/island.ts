@@ -417,8 +417,9 @@ class IslandBuilder {
       const angle = this.rng() * Math.PI;
       const placed = this.addCover("container", spot.x, spot.z, c.length / 2, c.width / 2, c.height, angle, Math.floor(this.rng() * 5));
       if (placed && this.rng() < 0.3) {
-        // Stacked two high now and then.
-        this.boxes.push(uprightBox("container", spot.x, placed.y + c.height, spot.z, c.length / 2, c.width / 2, c.height, angle, Math.floor(this.rng() * 5)));
+        // Stacked two high now and then, on the lower one's real top: it is sunk into the ground,
+        // so it stands taller than `c.height`, and stacking at `c.height` would overlap the two.
+        this.boxes.push(uprightBox("container", spot.x, placed.y + placed.height, spot.z, c.length / 2, c.width / 2, c.height, angle, Math.floor(this.rng() * 5)));
       }
     }
     for (let i = 0; i < cover.crates; i++) {
