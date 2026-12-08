@@ -1,6 +1,7 @@
 import { TOUCH } from "../config";
 import type { PowerKind } from "../characters";
 import { LINE_ICONS, lineIcon, POWER_ICONS } from "../ui/icons";
+import { Taps } from "./taps";
 
 /**
  * On-screen controls for phones and tablets, laid out like a mobile shooter:
@@ -33,9 +34,7 @@ export class TouchControls {
   private lookX = 0;
   private lookY = 0;
   private firing = new Set<number>();
-  private jumpPressed = false;
-  private powerPressed = false;
-  private interactPressed = false;
+  private readonly taps = new Taps();
   private stickPointer: number | null = null;
   private readonly stickCentre = { x: 0, y: 0 };
   private readonly lastLook = new Map<number, { x: number; y: number }>();
@@ -103,9 +102,9 @@ export class TouchControls {
     this.trackStick(stickZone);
     this.trackLook(lookZone);
     for (const b of [fire, fireLeft]) this.trackFire(b);
-    this.tap(jump, () => (this.jumpPressed = true));
-    this.tap(this.power, () => (this.powerPressed = true));
-    this.tap(this.driveButton, () => (this.interactPressed = true));
+    this.tap(jump, () => this.taps.press("jump"));
+    this.tap(this.power, () => this.taps.press("power"));
+    this.tap(this.driveButton, () => this.taps.press("interact"));
     this.tap(this.autoButton, () => {
       this.autoFire = !this.autoFire;
       writeFlag(AUTO_FIRE_KEY, this.autoFire);
@@ -168,25 +167,20 @@ export class TouchControls {
   }
 
   takeJump(): boolean {
-    const pressed = this.jumpPressed;
-    this.jumpPressed = false;
-    return pressed;
+    return this.taps.take("jump");
   }
 
   takePower(): boolean {
-    const pressed = this.powerPressed;
-    this.powerPressed = false;
-    return pressed;
+    return this.taps.take("power");
   }
 
   takeInteract(): boolean {
-    const pressed = this.interactPressed;
-    this.interactPressed = false;
-    return pressed;
+    return this.taps.take("interact");
   }
 
   /** Lets go of everything (the match ended, or the controls were hidden). */
   release(): void {
+    this.taps.clear(); // a tap that landed as the controls hid mustn't fire next match
     this.firing.clear();
     this.lastLook.clear();
     this.stickPointer = null;

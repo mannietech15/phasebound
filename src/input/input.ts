@@ -1,3 +1,5 @@
+import { Taps } from "./taps";
+
 /**
  * Asks for pointer lock and ignores a refusal. The browser refuses when the request isn't from a
  * click, when the page isn't focused, or within about a second of leaving the lock with Esc;
@@ -12,23 +14,21 @@ export function lockPointer(element: Pick<Element, "requestPointerLock">): Promi
 export class Input {
   private readonly keys = new Set<string>();
   private mouseDown = false;
-  private powerPressed = false;
-  private jumpPressed = false;
-  private interactPressed = false;
+  private readonly taps = new Taps();
   private dx = 0;
   private dy = 0;
-  /** Off in the lobby, so clicking the stage picks a fighter instead of grabbing the mouse. */
-  active = false;
+  private isActive = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener("keydown", (e) => {
       this.keys.add(e.code);
-      if (e.code === "KeyQ" && !e.repeat) this.powerPressed = true;
-      if (e.code === "KeyE" && !e.repeat) this.interactPressed = true;
+      // Presses only count in a match: Q, E or Space in the lobby mustn't fire on its first frame.
+      if (this.isActive && e.code === "KeyQ" && !e.repeat) this.taps.press("power");
+      if (this.isActive && e.code === "KeyE" && !e.repeat) this.taps.press("interact");
       if (e.code === "Space") {
         // Otherwise Space also "clicks" the focused menu button and restarts the match.
         if (this.locked) e.preventDefault();
-        if (!e.repeat) this.jumpPressed = true;
+        if (this.isActive && !e.repeat) this.taps.press("jump");
       }
     });
     window.addEventListener("keyup", (e) => this.keys.delete(e.code));
@@ -37,7 +37,7 @@ export class Input {
       this.mouseDown = false;
     });
     canvas.addEventListener("mousedown", (e) => {
-      if (e.button !== 0 || !this.active) return;
+      if (e.button !== 0 || !this.isActive) return;
       if (!this.locked) void lockPointer(canvas);
       else this.mouseDown = true;
     });
@@ -49,6 +49,17 @@ export class Input {
       this.dx += e.movementX;
       this.dy += e.movementY;
     });
+  }
+
+  /** Off in the lobby, so clicking the stage picks a fighter instead of grabbing the mouse. */
+  get active(): boolean {
+    return this.isActive;
+  }
+
+  /** Switching on (a match starting) or off forgets any press left over from before. */
+  set active(on: boolean) {
+    this.isActive = on;
+    this.taps.clear();
   }
 
   get locked(): boolean {
@@ -69,23 +80,17 @@ export class Input {
 
   /** True once per Q press. */
   takePower(): boolean {
-    const pressed = this.powerPressed;
-    this.powerPressed = false;
-    return pressed;
+    return this.taps.take("power");
   }
 
   /** True once per Space press. */
   takeJump(): boolean {
-    const pressed = this.jumpPressed;
-    this.jumpPressed = false;
-    return pressed;
+    return this.taps.take("jump");
   }
 
   /** True once per E press: get into a car, or out of it. */
   takeInteract(): boolean {
-    const pressed = this.interactPressed;
-    this.interactPressed = false;
-    return pressed;
+    return this.taps.take("interact");
   }
 
   /** Mouse movement since the last call. */
