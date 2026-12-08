@@ -1,3 +1,13 @@
+/**
+ * Asks for pointer lock and ignores a refusal. The browser refuses when the request isn't from a
+ * click, when the page isn't focused, or within about a second of leaving the lock with Esc;
+ * that is normal (the player clicks again), not an error. Older browsers return nothing, so
+ * the result is wrapped in a promise either way.
+ */
+export function lockPointer(element: Pick<Element, "requestPointerLock">): Promise<void> {
+  return Promise.resolve(element.requestPointerLock()).catch(() => undefined);
+}
+
 /** Keyboard and mouse state. Aiming uses pointer lock, so the mouse never leaves the game. */
 export class Input {
   private readonly keys = new Set<string>();
@@ -28,7 +38,7 @@ export class Input {
     });
     canvas.addEventListener("mousedown", (e) => {
       if (e.button !== 0 || !this.active) return;
-      if (!this.locked) void canvas.requestPointerLock();
+      if (!this.locked) void lockPointer(canvas);
       else this.mouseDown = true;
     });
     window.addEventListener("mouseup", (e) => {

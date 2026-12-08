@@ -5,7 +5,7 @@ import {
   AIM_ASSIST, CAMERA, DEMO_MAX_SKIP, DEMO_MAX_SPEED, DROP, DROP_VIEW, LOBBY, MAX_FRAME_TIME, QUALITY, SIM_STEP, TOUCH, VEHICLE, VEHICLE_VIEW,
 } from "./config";
 import { AimAssist, type Lock } from "./input/aim-assist";
-import { Input } from "./input/input";
+import { Input, lockPointer } from "./input/input";
 import { prefersTouch, TouchControls } from "./input/touch";
 import { MAPS, type MapDef } from "./maps";
 import type { Navigator } from "./nav/navigator";
@@ -190,7 +190,7 @@ async function startMatch(fighter: CharacterDef, map: MapDef, loadout: Loadout):
   document.body.classList.add("playing");
   hideIntro();
   input.active = true;
-  if (!demoId && !touchMode) void canvas.requestPointerLock();
+  if (!demoId && !touchMode) void lockPointer(canvas);
 }
 
 /** Full screen and sideways, as a phone game should be. Browsers that can't, simply don't. */
