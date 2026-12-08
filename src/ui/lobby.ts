@@ -120,7 +120,8 @@ export class Lobby {
       const inGroup = e.target instanceof HTMLElement && e.target.closest("[role=radiogroup], [role=tablist]") !== null;
       if (!inGroup && (e.code === "ArrowLeft" || e.code === "KeyA")) this.turn(-1);
       if (!inGroup && (e.code === "ArrowRight" || e.code === "KeyD")) this.turn(1);
-      if (e.code === "Enter" && !(e.target instanceof HTMLButtonElement)) this.onDeploy();
+      // Enter deploys like the button, so it too waits while a match is loading.
+      if (e.code === "Enter" && !(e.target instanceof HTMLButtonElement) && !el<HTMLButtonElement>("play").disabled) this.onDeploy();
     });
     this.view.select(this.fighterIndex, true);
     this.showTab("fighter", false);
