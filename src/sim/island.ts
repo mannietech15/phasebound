@@ -54,7 +54,10 @@ export interface IslandLayout {
   readonly stairs: readonly StairFlight[];
   readonly towns: readonly TownLayout[];
   readonly roads: readonly RoadSegment[];
-  /** Drivable cars. They aren't in `boxes`: the physics moves them, and bots path round them. */
+  /**
+   * Drivable cars where they are parked. They aren't in `boxes` (the physics moves them); the
+   * bots' navigation mesh adds them as obstacles (`navBoxes` in nav/nav-geometry.ts).
+   */
   readonly vehicles: readonly VehicleSpot[];
   /** The invisible wall's corners, going round the island. */
   readonly edge: readonly { x: number; z: number }[];
