@@ -78,7 +78,7 @@ export class Hud {
     const cooldown = player.power.cooldown;
     el("power-ready").style.width = `${(1 - player.powerCooldown / cooldown) * 100}%`;
     el("hint").hidden = pointerLocked;
-    el("zone-warning").hidden = !player.alive || zone.contains(player.position.x, player.position.z);
+    el("zone-warning").hidden = !outsideZoneWarning(game);
     while (this.shownKills < game.kills.length) this.addKill(game.kills[this.shownKills++]!);
     this.updateDrop(game, altitude, touch);
     this.updateVehicle(game, touch);
@@ -156,4 +156,13 @@ export class Hud {
     feed.prepend(item);
     while (feed.children.length > 5) feed.lastElementChild?.remove();
   }
+}
+
+/**
+ * True when the "Outside the zone" warning should show: only for a living fighter on the
+ * island, since the zone can't hurt anyone aboard the ship or in the air.
+ */
+export function outsideZoneWarning(game: Pick<Game, "player" | "zone">): boolean {
+  const { player, zone } = game;
+  return player.alive && !player.inSky && !zone.contains(player.position.x, player.position.z);
 }
