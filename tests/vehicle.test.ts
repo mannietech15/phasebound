@@ -4,9 +4,11 @@ import * as C from "../src/config";
 import { MAPS, type MapDef } from "../src/maps";
 import { uprightBox } from "../src/sim/boxes";
 import type { Fighter } from "../src/sim/fighter";
+import { BotBrain } from "../src/bots/bot";
 import { Game } from "../src/sim/game";
 import { groundHeight, islandFor } from "../src/sim/island";
 import { initPhysics, RapierPhysics } from "../src/sim/physics";
+import { createRng } from "../src/sim/rng";
 import type { Vehicle } from "../src/sim/vehicle";
 import { weaponById } from "../src/weapons";
 
@@ -227,6 +229,32 @@ describe("cars", () => {
     shoot(1.15); // the chest: behind the car's side
     expect(target.health).toBe(target.def.maxHealth);
     shoot(1.75); // the head, above the doors
+    expect(target.health).toBeLessThan(target.def.maxHealth);
+    game.dispose();
+  });
+
+  it("a bot can hit a driver: it aims at the head, above the doors", () => {
+    const { game, player, target } = setup();
+    place(game, target, 0, 5);
+    const near = game.vehicles.spawn(3, 5, 0);
+    interact(game, target);
+    expect(target.vehicle).toBe(near);
+    // The player's fighter is played by a bot here, 12 m from the parked car.
+    place(game, player, 0, -7);
+    const brain = new BotBrain(player, createRng(3));
+    let aimed = 0;
+    let aimHeight = 0;
+    for (let i = 0; i < 6 / C.SIM_STEP && target.health === target.def.maxHealth; i++) {
+      brain.think(game, C.SIM_STEP);
+      if (player.controls.shoot) {
+        aimed++;
+        aimHeight += player.controls.aimPoint.y - target.position.y;
+      }
+      game.step(C.SIM_STEP);
+    }
+    expect(aimed).toBeGreaterThan(0);
+    // On average at the head, not at the chest behind the door.
+    expect(aimHeight / aimed).toBeGreaterThan(C.HITBOX.headBottom);
     expect(target.health).toBeLessThan(target.def.maxHealth);
     game.dispose();
   });

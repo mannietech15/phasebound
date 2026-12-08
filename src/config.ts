@@ -289,6 +289,8 @@ export const BOT = {
   rushCooldownBelow: 1,
   /** Height bots aim at on the target, and how much of the spread applies vertically. */
   aimHeight: 1.1,
+  /** A driver's body is behind the car's doors: bots aim at the head (HITBOX 1.5 to 1.9) instead. */
+  driverAimHeight: 1.7,
   aimVerticalSpread: 0.5,
   /** Nyra raises a wall when hurt below this share of health and the target is far enough. */
   wallBelowHealth: 0.85,
