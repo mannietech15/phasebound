@@ -16,6 +16,7 @@ import type { Physics } from "./sim/physics";
 import { createRng } from "./sim/rng";
 import { setUpInstall } from "./ui/install";
 import { Hud, vehicleState } from "./ui/hud";
+import { exclusive } from "./ui/exclusive";
 import { Loader } from "./ui/loader";
 import { Lobby } from "./ui/lobby";
 import { DebugOverlay } from "./view/debug-overlay";
@@ -130,7 +131,10 @@ async function navigatorFor(map: MapDef): Promise<Navigator | null> {
   return nav;
 }
 
-async function startMatch(fighter: CharacterDef, map: MapDef, loadout: Loadout): Promise<void> {
+/** Builds and starts a match. One at a time: a second deploy while this one loads is ignored. */
+const startMatch = exclusive(startMatchNow);
+
+async function startMatchNow(fighter: CharacterDef, map: MapDef, loadout: Loadout): Promise<void> {
   if (!createPhysics) return;
   // Must run straight from the tap, before any waiting, or the browser refuses.
   if (touchMode && !demoId) void goFullscreenLandscape();
