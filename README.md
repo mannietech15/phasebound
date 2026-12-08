@@ -103,9 +103,9 @@ Each fighter has a signature gun and power, but any fighter can take any gun and
 | Power | What it does | Recharge |
 | --- | --- | --- |
 | Gale Step | Dash 10 m; bullets pass through you mid-dash | 5 s |
-| Stone Ward | Raise a 6 m wall that blocks every bullet for 6 s | 9 s |
+| Stone Ward | Raise a 6 m wall that blocks every bullet for 6 s | 7 s |
 | Ember Nova | A 6.5 m ring of fire, up to 34 damage, throws enemies back | 7 s |
-| Tidemend | Heal 25 health over 3 s; taking damage breaks it | 24 s |
+| Tidemend | Heal 16 health over 3 s; taking damage breaks it | 30 s |
 
 ## Watch the bots play
 

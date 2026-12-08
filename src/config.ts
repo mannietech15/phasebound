@@ -226,7 +226,7 @@ export const MUZZLE = { forward: 0.85, right: 0.4, height: 1.2 } as const;
  * Mira's Tidemend: health restored, spread evenly over the duration (seconds). Taking damage
  * stops it, so it's for after a fight, not a way to win one standing still.
  */
-export const HEAL_AMOUNT = 25;
+export const HEAL_AMOUNT = 16;
 export const HEAL_DURATION = 3;
 export const DASH_DISTANCE = 10;
 export const DASH_DURATION = 0.18;
