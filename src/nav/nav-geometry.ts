@@ -1,6 +1,7 @@
 import { NAVMESH } from "../config";
-import { BOX_TRIANGLES, boxCorners } from "../sim/boxes";
-import type { IslandLayout } from "../sim/island";
+import { BOX_TRIANGLES, boxCorners, type BoxSpec } from "../sim/boxes";
+import { groundHeight, type IslandLayout } from "../sim/island";
+import { carFootprint } from "../sim/vehicle";
 
 /**
  * The island as one triangle soup: the ground plus every solid box. This is what the
@@ -37,12 +38,24 @@ export function islandTriangles(island: IslandLayout): TriangleSoup {
       indices.push(a, c, b, b, c, d);
     }
   }
-  for (const box of island.boxes) {
+  for (const box of navBoxes(island)) {
     const first = positions.length / 3;
     positions.push(...boxCorners(box));
     for (const i of BOX_TRIANGLES) indices.push(first + i);
   }
   return { positions: new Float32Array(positions), indices: new Uint32Array(indices) };
+}
+
+/**
+ * Every solid box the bots must walk round: the island's own, plus the drivable cars where
+ * they are parked. Bots never drive, so in a bot's match the cars stay put; a car the player
+ * drives away leaves a gap the bots simply avoid, and its new spot is handled by their
+ * stuck detection, as before.
+ */
+export function navBoxes(island: IslandLayout): BoxSpec[] {
+  const cars = island.vehicles.map((spot) =>
+    carFootprint(spot.x, groundHeight(island.ground, spot.x, spot.z), spot.z, spot.yaw, spot.variant));
+  return [...island.boxes, ...cars];
 }
 
 /** A short fingerprint of the triangles and the build settings (FNV-1a over the raw bytes). */

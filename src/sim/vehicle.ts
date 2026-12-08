@@ -56,10 +56,7 @@ export class Vehicle {
 
   /** The car's outline on the ground, as a box (whose long side runs along its local x). */
   footprint(x = this.position.x, z = this.position.z, yaw = this.yaw): BoxSpec {
-    return {
-      x, z, y: this.position.y, height: V.bodyTop, angle: yaw - Math.PI / 2, tilt: 0,
-      halfWidth: V.length / 2, halfDepth: V.width / 2, kind: "car", variant: this.variant,
-    };
+    return carFootprint(x, this.position.y, z, yaw, this.variant);
   }
 
   /** Horizontal distance from (x, z) to the car's outline (0 when inside it). */
@@ -369,4 +366,15 @@ function approach(value: number, target: number, step: number): number {
 /** An angle brought into -π..π. */
 function wrapAngle(angle: number): number {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
+/**
+ * A drivable car's outline as a box, its long side along the box's local x: the shape that
+ * stops fighters, and (for a parked car) a hole in the bots' navigation mesh.
+ */
+export function carFootprint(x: number, y: number, z: number, yaw: number, variant = 0): BoxSpec {
+  return {
+    x, z, y, height: V.bodyTop, angle: yaw - Math.PI / 2, tilt: 0,
+    halfWidth: V.length / 2, halfDepth: V.width / 2, kind: "car", variant,
+  };
 }

@@ -4,7 +4,9 @@ import { MAPS } from "../src/maps";
 import { islandTriangles, soupFingerprint } from "../src/nav/nav-geometry";
 import { initNavigation, Navigator } from "../src/nav/navigator";
 import { buildingHeight, roofReachable } from "../src/sim/buildings";
-import { islandFor, isPlayable } from "../src/sim/island";
+import { pushCircleOutOfBox } from "../src/sim/boxes";
+import { groundHeight, islandFor, isPlayable } from "../src/sim/island";
+import { carFootprint } from "../src/sim/vehicle";
 
 beforeAll(async () => {
   await initNavigation();
@@ -44,6 +46,25 @@ describe("islands", () => {
       }
       expect(island.zoneRadius, def.name).toBeGreaterThan(300);
     }
+  });
+
+  it("the bots' navigation mesh leaves a hole where each car is parked", () => {
+    let cars = 0;
+    for (const def of MAPS) {
+      const island = islandFor(def);
+      const nav = Navigator.fromBytes(readFileSync(`public/assets/navmesh/${def.id}.bin`));
+      for (const spot of island.vehicles) {
+        const ground = groundHeight(island.ground, spot.x, spot.z);
+        const footprint = carFootprint(spot.x, ground, spot.z, spot.yaw);
+        // The nearest walkable ground to the car's middle is outside its outline. (Searched only
+        // near ground level: the roof is a patch of its own that no path can climb onto.)
+        const walkable = nav.snap({ x: spot.x, y: ground, z: spot.z }, 0.3);
+        if (walkable) expect(pushCircleOutOfBox(walkable.x, walkable.z, 0.05, footprint), `${def.name} car at ${spot.x.toFixed(0)},${spot.z.toFixed(0)}`).toBeNull();
+        cars++;
+      }
+      nav.dispose();
+    }
+    expect(cars).toBeGreaterThan(0);
   });
 
   it("a bot can walk in through the door and up the stairs to every reachable roof", () => {
