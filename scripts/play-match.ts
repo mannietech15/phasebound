@@ -36,6 +36,8 @@ export interface MatchResult {
   readonly game: Game;
   readonly hits: number;
   readonly headshots: number;
+  /** How many times a bot got into a car. */
+  readonly carTrips: number;
   /** Seconds from the jump until each fighter landed. */
   readonly fallTimes: number[];
   /** Seconds into the match when each fighter jumped out of the dropship. */
@@ -55,6 +57,7 @@ export function playMatch(playerDef: CharacterDef, seed: number, maxTime = TIME_
   const brains = game.fighters.map((f) => new BotBrain(f, rng, nav));
   let hits = 0;
   let headshots = 0;
+  let carTrips = 0;
   const fallTimes: number[] = [];
   const jumpTimes: number[] = [];
   const jumpedAt = new Map<number, number>();
@@ -63,6 +66,7 @@ export function playMatch(playerDef: CharacterDef, seed: number, maxTime = TIME_
       jumpedAt.set(event.fighter.id, game.time);
       jumpTimes.push(game.time);
     }
+    if (event.kind === "enter") carTrips++;
     if (event.kind === "land") fallTimes.push(game.time - (jumpedAt.get(event.fighter.id) ?? 0));
     if (event.kind !== "hit") return;
     hits++;
@@ -75,5 +79,5 @@ export function playMatch(playerDef: CharacterDef, seed: number, maxTime = TIME_
     });
     game.step(SIM_STEP);
   }
-  return { game, hits, headshots, fallTimes, jumpTimes };
+  return { game, hits, headshots, carTrips, fallTimes, jumpTimes };
 }

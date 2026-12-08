@@ -259,12 +259,12 @@ describe("cars", () => {
     game.dispose();
   });
 
-  it("a bot far outside the zone takes a nearby car, drives in, and gets out inside", () => {
+  it("a bot far from the zone takes a nearby car, drives in, and gets out inside", () => {
     const { game, player, target } = setup();
     target.alive = false;
-    game.zone.radius = 40; // a small zone round the middle, 110 m away
-    place(game, player, 0, -150);
-    const car = game.vehicles.spawn(3, -150, 0);
+    game.zone.radius = 40; // a small zone round the middle, 170 m away
+    place(game, player, 0, -170);
+    const car = game.vehicles.spawn(3, -170, 0);
     const brain = new BotBrain(player, createRng(5));
     let drove = false;
     for (let i = 0; i < 25 / C.SIM_STEP; i++) {
@@ -280,7 +280,7 @@ describe("cars", () => {
     game.dispose();
   });
 
-  it("a bot near the zone doesn't bother with a car", () => {
+  it("a bot near the zone's middle doesn't bother with a car", () => {
     const { game, player, target } = setup();
     target.alive = false;
     game.zone.radius = 40;

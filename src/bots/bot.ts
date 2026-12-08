@@ -1,5 +1,5 @@
 import { Vector2, Vector3 } from "three";
-import { BOT, BOT_AIM_SPREAD, DROP, NAV, NOVA_RADIUS } from "../config";
+import { BOT, BOT_AIM_SPREAD, DROP, NAV, NOVA_RADIUS, VEHICLE } from "../config";
 import type { Navigator } from "../nav/navigator";
 import { buildingHeight, buildingStyle, roofReachable } from "../sim/buildings";
 import type { Fighter } from "../sim/fighter";
@@ -87,7 +87,7 @@ export class BotBrain {
     const fromCenter = Math.hypot(self.position.x - center.x, self.position.z - center.y);
     const fleeing = fromCenter > radius - BOT.zoneMargin;
 
-    if (fleeing && !this.targetSeen && this.goToCar(game, fromCenter - radius, move)) {
+    if ((fleeing || !target) && !this.targetSeen && this.goToCar(game, fromCenter, move)) {
       // Walking to a free car, to drive the long way to the zone.
     } else if (fleeing) {
       // The zone overrides everything near its edge: head for the middle.
@@ -316,12 +316,12 @@ export class BotBrain {
   }
 
   /**
-   * Far outside the zone, a free car nearby is quicker than running: walk to it and get in.
+   * Far from the zone's middle, a free car nearby is quicker than running: walk to it and get in.
    * Returns false (run on foot) when no car is worth it.
    */
-  private goToCar(game: Game, outside: number, move: Vector2): boolean {
+  private goToCar(game: Game, fromCenter: number, move: Vector2): boolean {
     const { self } = this;
-    if (outside < BOT.driveWorth) {
+    if (fromCenter < BOT.driveFrom) {
       this.car = null;
       return false;
     }
@@ -344,14 +344,24 @@ export class BotBrain {
       this.carStuckFor = 0;
       return true;
     }
-    if (!this.followPath("car", car.position, NAV.repathEvery, move)) {
-      move.set(car.position.x - self.position.x, car.position.z - self.position.z).normalize();
+    // Head for the driver's door: the car's middle is a hole in the navigation mesh. No way
+    // there, or no progress, and it isn't worth it: run on foot like any other bot.
+    const side = VEHICLE.width / 2 + VEHICLE.exitGap;
+    const door = {
+      x: car.position.x + Math.cos(car.yaw) * side,
+      y: car.position.y,
+      z: car.position.z - Math.sin(car.yaw) * side,
+    };
+    if (this.stuckFor > BOT.stuckAfter || !this.followPath("car", door, NAV.repathEvery, move)) {
+      this.abandoned = car;
+      this.car = null;
+      return false;
     }
     move.multiplyScalar(BOT.zoneRunWeight);
     return true;
   }
 
-  /** At the wheel: drive for the zone's middle; get out well inside it, or when stuck. */
+  /** At the wheel: drive for the zone's middle; get out near it, or when stuck. */
   private driveCar(game: Game, car: Vehicle, dt: number): void {
     const { self } = this;
     const { center, radius } = game.zone;
@@ -360,7 +370,9 @@ export class BotBrain {
     const fromCenter = Math.hypot(toX, toZ);
     this.carStuckFor = Math.abs(car.speed) < BOT.carStuckSpeed ? this.carStuckFor + dt : 0;
     const stuck = this.carStuckFor > BOT.carStuckAfter;
-    if (fromCenter < radius - BOT.carExitInside || stuck) {
+    // Out near the middle; in a zone smaller than that, once well inside its edge.
+    const exitAt = Math.min(BOT.driveTo, Math.max(radius - BOT.carExitInside, BOT.carExitInside));
+    if (fromCenter < exitAt || stuck) {
       if (stuck) this.abandoned = car;
       self.controls.move.set(0, 0);
       self.controls.interact = true; // out; tried again next step if there's no room yet
