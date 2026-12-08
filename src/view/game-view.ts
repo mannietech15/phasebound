@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { DROP_VIEW, EFFECTS, NOVA_RADIUS } from "../config";
 import type { Bullet, Game, GameEvent } from "../sim/game";
 import type { BodyModel } from "./body-model";
+import { disposeScene } from "./dispose";
 import { Effects } from "./effects";
 import { FighterView } from "./fighter-view";
 import { IslandView } from "./island-view";
@@ -110,12 +111,13 @@ export class GameView {
     this.effects.update(frameTime);
   }
 
-  /** Frees GPU memory held by this match's meshes and materials. */
+  /** Frees GPU memory held by this match's meshes, materials, textures and sky map. */
   dispose(): void {
     this.game.onEvent = null;
     this.sky.dispose();
     this.vehicles.dispose();
-    disposeObject(this.scene);
+    this.island.dispose();
+    disposeScene(this.scene);
     this.effects.dispose();
     this.tracerGeometry.dispose();
     this.tracerCore.dispose();
@@ -209,13 +211,4 @@ export class GameView {
         break;
     }
   }
-}
-
-function disposeObject(root: THREE.Object3D): void {
-  root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh || object instanceof THREE.Line)) return;
-    if (object.userData.sharedGeometry !== true) object.geometry.dispose();
-    const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material];
-    for (const material of materials) material.dispose();
-  });
 }
