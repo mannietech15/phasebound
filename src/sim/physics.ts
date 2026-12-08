@@ -399,13 +399,23 @@ export class RapierPhysics implements Physics {
 /**
  * Box bounds bucketed on a flat grid. Answers "is any box near here?" without asking the
  * physics engine, which is what makes the open-ground fast path cheap.
+ *
+ * Boxes added with owner 0 stay for the whole match. Others (Nyra's walls) are taken out of
+ * their cells when removed and their slot is reused, so a long match doesn't leave a growing
+ * trail of dead entries for every query to step over.
  */
-class BoxGrid {
+export class BoxGrid {
   private readonly cells = new Map<number, number[]>();
-  /** Bounds per entry: minX, maxX, minY, maxY, minZ, maxZ. */
-  private readonly bounds: number[][] = [];
-  private readonly owners: number[] = [];
-  private readonly removed = new Set<number>();
+  /** Bounds per entry (minX, maxX, minY, maxY, minZ, maxZ); null for a freed slot. */
+  private readonly bounds: (number[] | null)[] = [];
+  private readonly freeSlots: number[] = [];
+  /** The entries of each removable owner. */
+  private readonly byOwner = new Map<number, number[]>();
+
+  /** How many boxes the grid holds. */
+  get size(): number {
+    return this.bounds.length - this.freeSlots.length;
+  }
 
   add(owner: number, spec: BoxSpec): void {
     const corners = boxCorners(spec);
@@ -418,9 +428,13 @@ class BoxGrid {
       b[4] = Math.min(b[4]!, corners[i + 2]!);
       b[5] = Math.max(b[5]!, corners[i + 2]!);
     }
-    const index = this.bounds.length;
-    this.bounds.push(b);
-    this.owners.push(owner);
+    const index = this.freeSlots.pop() ?? this.bounds.length;
+    this.bounds[index] = b;
+    if (owner !== 0) {
+      const owned = this.byOwner.get(owner);
+      if (owned) owned.push(index);
+      else this.byOwner.set(owner, [index]);
+    }
     this.forCells(b[0]!, b[1]!, b[4]!, b[5]!, (key) => {
       const cell = this.cells.get(key);
       if (cell) cell.push(index);
@@ -428,11 +442,24 @@ class BoxGrid {
     });
   }
 
-  /** Forgets a box added with this owner id (Nyra's wall sinking). */
+  /** Forgets the boxes added with this owner id (Nyra's wall sinking). Owner 0 is permanent. */
   remove(owner: number): void {
-    this.owners.forEach((o, i) => {
-      if (o === owner && owner !== 0) this.removed.add(i);
-    });
+    const owned = this.byOwner.get(owner);
+    if (!owned) return;
+    this.byOwner.delete(owner);
+    for (const index of owned) {
+      const b = this.bounds[index];
+      if (!b) continue;
+      this.forCells(b[0]!, b[1]!, b[4]!, b[5]!, (key) => {
+        const cell = this.cells.get(key);
+        if (!cell) return;
+        const at = cell.indexOf(index);
+        if (at >= 0) cell.splice(at, 1);
+        if (cell.length === 0) this.cells.delete(key);
+      });
+      this.bounds[index] = null;
+      this.freeSlots.push(index);
+    }
   }
 
   near(minX: number, maxX: number, minZ: number, maxZ: number, minY: number, maxY: number): boolean {
@@ -440,8 +467,8 @@ class BoxGrid {
     this.forCells(minX, maxX, minZ, maxZ, (key) => {
       if (found) return;
       for (const i of this.cells.get(key) ?? []) {
-        if (this.removed.has(i)) continue;
-        const b = this.bounds[i]!;
+        const b = this.bounds[i];
+        if (!b) continue;
         if (b[0]! <= maxX && b[1]! >= minX && b[4]! <= maxZ && b[5]! >= minZ && b[2]! <= maxY && b[3]! >= minY) {
           found = true;
           return;
