@@ -100,7 +100,8 @@ export class BotBrain {
       const spread = BOT_AIM_SPREAD * dist;
       controls.aimPoint.set(
         target.position.x + between(this.rng, -spread, spread),
-        target.position.y + BOT.aimHeight + between(this.rng, -spread, spread) * BOT.aimVerticalSpread,
+        target.position.y + (target.vehicle ? BOT.driverAimHeight : BOT.aimHeight)
+          + between(this.rng, -spread, spread) * BOT.aimVerticalSpread,
         target.position.z + between(this.rng, -spread, spread),
       );
       controls.shoot = this.targetSeen && this.reaction === 0 && dist < self.weapon.engageRange;
@@ -210,7 +211,8 @@ export class BotBrain {
       const dist = other.position.distanceTo(this.self.position);
       if (dist >= bestDist) continue;
       const otherEye = other.position.clone();
-      otherEye.y += BOT.eyeHeight;
+      // A driver's eyes are below the doors from outside: look for the head above them.
+      otherEye.y += other.vehicle ? BOT.driverAimHeight : BOT.eyeHeight;
       const seen = game.physics.lineOfSight(eye, otherEye);
       // Hunt anyone visible, and anyone very close even behind cover.
       if (!seen && dist > BOT.hearing) continue;
