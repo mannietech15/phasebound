@@ -19,19 +19,8 @@ export interface ParticleSpec {
   drag?: number;
 }
 
-interface Particle {
-  age: number;
-  life: number;
-  size0: number;
-  size1: number;
-  colour0: THREE.Color;
-  colour1: THREE.Color;
-  opacity0: number;
-  opacity1: number;
-  gravity: number;
-  drag: number;
-  velocity: THREE.Vector3;
-}
+/** Numbers of per-particle state kept in `ParticlePool.state`. */
+const STATE = 8;
 
 const VERTEX = `
 attribute float size;
@@ -57,9 +46,22 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+/** Scratch colour for reading a spec's colours; nothing keeps a reference to it. */
+const scratch = new THREE.Color();
+
+/**
+ * Particle state lives in typed arrays allocated once, not in an object per particle: a gun
+ * fight spawns hundreds a second, and garbage from each one made frames hitch on phones.
+ */
 export class ParticlePool {
   readonly points: THREE.Points;
-  private readonly particles: (Particle | null)[];
+  private readonly capacity: number;
+  private readonly alive: Uint8Array;
+  /** Per particle: age, life, size0, size1, opacity0, opacity1, gravity, drag. */
+  private readonly state: Float32Array;
+  /** Per particle: start r, g, b, end r, g, b. */
+  private readonly colours: Float32Array;
+  private readonly velocities: Float32Array;
   private readonly positions: Float32Array;
   private readonly sizes: Float32Array;
   private readonly tints: Float32Array;
@@ -69,7 +71,11 @@ export class ParticlePool {
   private live = 0;
 
   constructor(capacity: number, additive: boolean) {
-    this.particles = new Array<Particle | null>(capacity).fill(null);
+    this.capacity = capacity;
+    this.alive = new Uint8Array(capacity);
+    this.state = new Float32Array(capacity * STATE);
+    this.colours = new Float32Array(capacity * 6);
+    this.velocities = new Float32Array(capacity * 3);
     this.positions = new Float32Array(capacity * 3);
     this.sizes = new Float32Array(capacity);
     this.tints = new Float32Array(capacity * 4);
@@ -97,47 +103,66 @@ export class ParticlePool {
 
   spawn(spec: ParticleSpec): void {
     const i = this.next;
-    this.next = (this.next + 1) % this.particles.length; // the oldest is replaced when full
-    if (!this.particles[i]) this.live++;
-    this.particles[i] = {
-      age: 0,
-      life: spec.life,
-      size0: spec.size[0],
-      size1: spec.size[1],
-      colour0: new THREE.Color(spec.colour[0]),
-      colour1: new THREE.Color(spec.colour[1]),
-      opacity0: spec.opacity[0],
-      opacity1: spec.opacity[1],
-      gravity: spec.gravity ?? 0,
-      drag: spec.drag ?? 0,
-      velocity: spec.velocity.clone(),
-    };
-    this.positions.set([spec.position.x, spec.position.y, spec.position.z], i * 3);
+    this.next = (this.next + 1) % this.capacity; // the oldest is replaced when full
+    if (!this.alive[i]) this.live++;
+    this.alive[i] = 1;
+    const s = i * STATE;
+    this.state[s] = 0;
+    this.state[s + 1] = spec.life;
+    this.state[s + 2] = spec.size[0];
+    this.state[s + 3] = spec.size[1];
+    this.state[s + 4] = spec.opacity[0];
+    this.state[s + 5] = spec.opacity[1];
+    this.state[s + 6] = spec.gravity ?? 0;
+    this.state[s + 7] = spec.drag ?? 0;
+    scratch.set(spec.colour[0]);
+    this.colours[i * 6] = scratch.r;
+    this.colours[i * 6 + 1] = scratch.g;
+    this.colours[i * 6 + 2] = scratch.b;
+    scratch.set(spec.colour[1]);
+    this.colours[i * 6 + 3] = scratch.r;
+    this.colours[i * 6 + 4] = scratch.g;
+    this.colours[i * 6 + 5] = scratch.b;
+    this.velocities[i * 3] = spec.velocity.x;
+    this.velocities[i * 3 + 1] = spec.velocity.y;
+    this.velocities[i * 3 + 2] = spec.velocity.z;
+    this.positions[i * 3] = spec.position.x;
+    this.positions[i * 3 + 1] = spec.position.y;
+    this.positions[i * 3 + 2] = spec.position.z;
   }
 
   update(dt: number): void {
     if (this.live === 0) return;
-    const colour = new THREE.Color();
-    for (let i = 0; i < this.particles.length; i++) {
-      const p = this.particles[i];
-      if (!p) continue;
-      p.age += dt;
-      if (p.age >= p.life) {
-        this.particles[i] = null;
+    const { state, colours, velocities: vel, positions: pos } = this;
+    for (let i = 0; i < this.capacity; i++) {
+      if (!this.alive[i]) continue;
+      const s = i * STATE;
+      const age = state[s]! + dt;
+      const life = state[s + 1]!;
+      if (age >= life) {
+        this.alive[i] = 0;
         this.live--;
         this.sizes[i] = 0;
         this.tints[i * 4 + 3] = 0;
         continue;
       }
-      const t = p.age / p.life;
-      p.velocity.multiplyScalar(Math.max(0, 1 - p.drag * dt));
-      p.velocity.y -= p.gravity * dt;
-      this.positions[i * 3] += p.velocity.x * dt;
-      this.positions[i * 3 + 1] += p.velocity.y * dt;
-      this.positions[i * 3 + 2] += p.velocity.z * dt;
-      this.sizes[i] = p.size0 + (p.size1 - p.size0) * t;
-      colour.copy(p.colour0).lerp(p.colour1, t);
-      this.tints.set([colour.r, colour.g, colour.b, p.opacity0 + (p.opacity1 - p.opacity0) * t], i * 4);
+      state[s] = age;
+      const t = age / life;
+      const keep = Math.max(0, 1 - state[s + 7]! * dt);
+      const v = i * 3;
+      vel[v] = vel[v]! * keep;
+      vel[v + 1] = vel[v + 1]! * keep - state[s + 6]! * dt;
+      vel[v + 2] = vel[v + 2]! * keep;
+      pos[v] = pos[v]! + vel[v]! * dt;
+      pos[v + 1] = pos[v + 1]! + vel[v + 1]! * dt;
+      pos[v + 2] = pos[v + 2]! + vel[v + 2]! * dt;
+      this.sizes[i] = state[s + 2]! + (state[s + 3]! - state[s + 2]!) * t;
+      const c = i * 6;
+      const tint = i * 4;
+      this.tints[tint] = colours[c]! + (colours[c + 3]! - colours[c]!) * t;
+      this.tints[tint + 1] = colours[c + 1]! + (colours[c + 4]! - colours[c + 1]!) * t;
+      this.tints[tint + 2] = colours[c + 2]! + (colours[c + 5]! - colours[c + 2]!) * t;
+      this.tints[tint + 3] = state[s + 4]! + (state[s + 5]! - state[s + 4]!) * t;
     }
     for (const name of ["position", "size", "tint"]) this.geometry.getAttribute(name).needsUpdate = true;
   }
