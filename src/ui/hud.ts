@@ -9,6 +9,19 @@ export function vehicleState(game: Game): "driving" | "near" | null {
   return game.vehicles.enterable(player) ? "near" : null;
 }
 
+/**
+ * Who the kill feed names for a kill: the fighter who made it, or else what did it, with a
+ * capital ("The sea", "A car", "The zone"), so a drowning isn't blamed on the zone.
+ */
+export function killerLabel(kill: {
+  readonly killer: { readonly name: string } | null;
+  readonly victim: object;
+  readonly cause: string;
+}): string {
+  if (kill.killer && kill.killer !== kill.victim) return kill.killer.name;
+  return kill.cause.charAt(0).toUpperCase() + kill.cause.slice(1);
+}
+
 function el<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
   if (!found) throw new Error(`Missing #${id} in index.html`);
@@ -137,7 +150,7 @@ export class Hud {
   private addKill(kill: KillEvent): void {
     const item = document.createElement("li");
     const killer = document.createElement("b");
-    killer.textContent = kill.killer && kill.killer !== kill.victim ? kill.killer.name : "Zone";
+    killer.textContent = killerLabel(kill);
     item.append(killer, ` took out ${kill.victim.name}`);
     const feed = el("feed");
     feed.prepend(item);
