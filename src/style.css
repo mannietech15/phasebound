@@ -724,6 +724,24 @@ body.in-sky #lock { display: none; }
 #altitude-open { position: absolute; left: -7px; right: -7px; height: 2px; background: var(--amber); }
 body.in-sky #crosshair, body.in-sky #hint { display: none; }
 body.in-sky #touch .fire, body.in-sky #touch .ability, body.in-sky #touch .auto { display: none; }
+/* At the wheel: no crosshair, and no buttons for shooting, powers or jumping. */
+body.driving #crosshair, body.driving #hint { display: none; }
+body.driving #touch .fire, body.driving #touch .ability, body.driving #touch .auto, body.driving #touch .jump { display: none; }
+#interact {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.4rem 0.9rem 0.4rem 0.45rem;
+  background: var(--panel);
+  border-left: 2px solid var(--red);
+  font: 700 0.85rem var(--mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+#interact kbd { margin-right: 0.45rem; }
+body.driving #interact { top: auto; bottom: 110px; }
 #touch .tbtn.jump.chute { width: 88px; height: 88px; border-color: var(--amber); }
 #touch .tbtn.jump.chute svg { stroke: var(--amber); }
 /* Phones: the parachute button sits on the right, so the altimeter moves in beside it. */
@@ -854,6 +872,22 @@ body.touch #hint { display: none; }
   text-transform: uppercase;
 }
 .tbtn.auto[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); }
+.tbtn.drive {
+  right: calc(var(--sar) + 118px);
+  bottom: calc(var(--sab) + 214px);
+  width: 76px;
+  height: 76px;
+  grid-template-rows: 1fr auto;
+  padding: 10px 0 9px;
+  border-color: var(--red-hot);
+  background: rgba(224, 36, 58, 0.38);
+  box-shadow: 0 0 0 4px rgba(224, 36, 58, 0.22);
+}
+.tbtn.drive[hidden], #interact[hidden] { display: none; }
+.tbtn.drive svg { width: 30px; height: 30px; }
+.tbtn.drive span { font: 700 0.62rem var(--mono); letter-spacing: 0.1em; text-transform: uppercase; }
+/* While driving it sits where the fire button was, under the right thumb. */
+.tbtn.drive.driving { right: calc(var(--sar) + 40px); bottom: calc(var(--sab) + 48px); background: rgba(14, 8, 11, 0.55); }
 
 /* The HUD on a phone: health top left, the power lives on its button */
 body.touch .top { top: calc(var(--sat) + 8px); font-size: 0.72rem; }

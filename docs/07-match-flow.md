@@ -54,18 +54,20 @@ fighting before anyone can shoot.
 | Rule | Value / behaviour |
 | --- | --- |
 | Start | The countdown ends, the dock lights go out, the rings spin up and the ship pulls away |
-| Flight path | A straight line across the island at a random angle (seeded), so drops land somewhere new each match. Shown on the holo-table and the map |
+| Flight path | A straight line at a random angle (seeded) that starts out at sea, crosses the whole island and ends over the far coast, so drops land somewhere new each match. It passes within 35% of the island's radius of the middle (`DROP.routeReach`). Shown on the holo-table and the map |
 | Altitude | 260 m, higher than the tallest tower (about 180 m) |
 | Speed | 35 m/s |
-| Time to drop | **3 s** after the ship starts moving (D9, changed by the owner). A countdown is shown |
+| Doors open | **3 s** after the ship starts moving (D9). A countdown is shown |
+| Jumping | Each fighter jumps **whenever they choose** once the doors are open (Space, or the jump button on a phone): over the spot they want to land (D9, changed by the owner) |
+| Last call | When the ship is 70% of the way across the island past its middle (`DROP.lastCall`), everyone still aboard is dropped, so nobody is carried out to sea |
+| Bots | Each bot picks a landing spot along the route (a town nearby, or open ground) and jumps shortly before the ship reaches it, so they spread out along the whole route |
 | Damage | Still off |
 | What you see | Built so far: the camera rides above and behind the ship, looking down over the island, through a cloud layer that the ship's route passes through. The interior is still to come |
 
 ## 3 · Drop
 
-At 3 s the drop gates open and **every fighter falls at the same moment**. The gates are
-spread along the hall, so fighters fall from slightly different spots, but the real
-spread comes from steering.
+From 3 s the drop gates are open and each fighter falls when they choose. Where they jump
+along the route is the first decision of the match; steering in the air does the rest.
 
 ### Freefall (dive)
 

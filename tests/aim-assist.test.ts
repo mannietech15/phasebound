@@ -90,6 +90,16 @@ describe("lock-on aim assist", () => {
     game.dispose();
   });
 
+  it("never locks while the player is driving (a driver can't shoot)", () => {
+    const { game, enemy } = setUp(20);
+    const car = game.vehicles.spawn(4, 0, 0);
+    expect(game.vehicles.board(game.player, car)).toBe(true);
+    // Aim straight at the enemy's chest, from behind the car.
+    const { origin, direction } = rayTo(enemy.position.x, 1.15, enemy.position.z);
+    expect(new AimAssist().find(game, origin, direction, false)).toBeNull();
+    game.dispose();
+  });
+
   it("keeps a locked target inside a wider cone, so the lock doesn't flicker", () => {
     const { game, enemy } = setUp(20);
     const assist = new AimAssist();

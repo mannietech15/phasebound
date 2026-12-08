@@ -127,6 +127,10 @@ riskier places.
 rifle, Hornet SMG, Breaker shotgun, Longwatch marksman rifle, Lynx sidearm, in
 `src/weapons.ts`) and any of the four powers; each fighter has a signature pair that is the
 default. Bots pick at random. When loot arrives in P6, the lobby pick becomes your starting gun.
+
+**Changed again by the owner (December 2026):** every gun fires **one bullet** per shot (the
+Breaker is now a heavy slug, not a spray of pellets), and aiming gets a lock-on assist that
+only acts when the crosshair is already close to an enemy (`AIM_ASSIST` in `src/config.ts`).
 **Status:** Weapons decided (picked in the lobby); loot open
 
 ## D8 · Mobile
@@ -154,6 +158,12 @@ want to … if they haven't, it should launch by itself" close to the ground. So
 3 s after take-off, everyone dives head first, Space (or the parachute button on a phone)
 opens the canopy, and it opens by itself 75 m above whatever is below
 ([07](07-match-flow.md#3--drop)).
+
+**Changed again by the owner (December 2026):** the aircraft "should start from the end to the
+other end", and jumping is the player's choice ("Jump any time"). So: the route now starts out
+at sea and crosses the whole island, the doors open at 3 s, each fighter dives whenever they
+press jump, and at the last call (70% of the way across past the middle) anyone still aboard
+is dropped. Bots choose a landing spot along the route and jump when the ship nears it.
 **Status:** Decided
 
 ## D10 · Fighter roster size

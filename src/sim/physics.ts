@@ -21,6 +21,11 @@ export interface FighterBody {
   readonly id: number;
 }
 
+/** One drivable car's body in the physics world. */
+export interface VehicleBody {
+  readonly id: number;
+}
+
 /**
  * Everything the rules need from collision. The game only talks to this interface, so the
  * engine behind it can change without touching the rules (docs/04-architecture.md).
@@ -40,6 +45,17 @@ export interface Physics {
   moveFighter(body: FighterBody, feet: Vec3, delta: Vec3): boolean;
   /** Places a fighter without collision checks (spawning, or being pushed out of a new wall). */
   teleportFighter(body: FighterBody, feet: Vec3): void;
+  /**
+   * Adds a car whose middle stands on the ground at `at`, pointing along `yaw` (0 faces +z).
+   * It is solid like a wall: fighters, bullets and sight lines all stop at it.
+   */
+  addVehicle(at: Vec3, yaw: number): VehicleBody;
+  /**
+   * Drives a car: turns it to `yaw` if it fits there (otherwise it keeps its old heading), then
+   * moves it by (dx, dz), sliding along anything solid. The ground never stops it: it follows the
+   * ground's height. Writes the new spot into `at` and returns the heading it ended with.
+   */
+  moveVehicle(body: VehicleBody, at: Vec3, yaw: number, dx: number, dz: number): number;
   /** Distance from `origin` along the unit vector `direction` to the first solid, or null. */
   raycast(origin: Vec3, direction: Vec3, maxDistance: number): number | null;
   /** True if nothing solid lies between the two points. */
@@ -82,12 +98,22 @@ function boxRotation(spec: BoxSpec): { x: number; y: number; z: number; w: numbe
   return { x: cy * sx, y: sy * cx, z: -sy * sx, w: cy * cx };
 }
 
+/** A turn about the vertical axis by `yaw`, so +z points along (sin yaw, cos yaw). */
+function yawRotation(yaw: number): { x: number; y: number; z: number; w: number } {
+  return { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+}
+
 /** The Rapier implementation of `Physics`. */
 export class RapierPhysics implements Physics {
   private readonly world: RAPIER.World;
   private readonly controller: RAPIER.KinematicCharacterController;
   private readonly boxes = new Map<number, RAPIER.Collider>();
   private readonly fighters = new Map<number, RAPIER.Collider>();
+  private readonly vehicles = new Map<number, { collider: RAPIER.Collider; x: number; z: number; yaw: number }>();
+  /** Cars move with their own controller: no slope climbing or snapping, only sliding along walls. */
+  private readonly vehicleController: RAPIER.KinematicCharacterController;
+  private readonly vehicleShape: RAPIER.Cuboid;
+  private groundCollider: RAPIER.Collider | null = null;
   private nextId = 1;
   private ground: Heightfield | null = null;
   /** Every box's bounds, by grid cell, so the open-ground fast path can see what's near. */
@@ -109,6 +135,9 @@ export class RapierPhysics implements Physics {
     this.controller.setSlideEnabled(true);
     if (C.SNAP_TO_GROUND > 0) this.controller.enableSnapToGround(C.SNAP_TO_GROUND);
     this.controller.setMaxSlopeClimbAngle((C.MAX_SLOPE_DEGREES * Math.PI) / 180);
+    this.vehicleController = this.world.createCharacterController(C.CONTROLLER_SKIN);
+    this.vehicleController.setSlideEnabled(true);
+    this.vehicleShape = new RAPIER.Cuboid(C.VEHICLE.width / 2, (C.VEHICLE.bodyTop - C.VEHICLE.clearance) / 2, C.VEHICLE.length / 2);
   }
 
   setGround(ground: Heightfield): void {
@@ -136,7 +165,7 @@ export class RapierPhysics implements Physics {
         indices.push(a, a + 1, b, b, a + 1, b + 1);
       }
     }
-    this.world.createCollider(
+    this.groundCollider = this.world.createCollider(
       RAPIER.ColliderDesc.trimesh(vertices, new Uint32Array(indices), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
         .setCollisionGroups(WORLD_GROUPS),
     );
@@ -205,6 +234,64 @@ export class RapierPhysics implements Physics {
     return { id };
   }
 
+  addVehicle(at: Vec3, yaw: number): VehicleBody {
+    const y = this.vehicleHeight(at);
+    const collider = this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(this.vehicleShape.halfExtents.x, this.vehicleShape.halfExtents.y, this.vehicleShape.halfExtents.z)
+        .setTranslation(at.x, y, at.z)
+        .setRotation(yawRotation(yaw))
+        .setCollisionGroups(WORLD_GROUPS),
+    );
+    const id = this.nextId++;
+    this.vehicles.set(id, { collider, x: at.x, z: at.z, yaw });
+    this.dirty = true;
+    return { id };
+  }
+
+  moveVehicle(body: VehicleBody, at: Vec3, yaw: number, dx: number, dz: number): number {
+    const car = this.vehicles.get(body.id);
+    if (!car) throw new Error(`Unknown vehicle body ${body.id}`);
+    this.refresh();
+    const notGround = (other: RAPIER.Collider): boolean => other.handle !== this.groundCollider?.handle;
+    const centre = { x: car.x, y: this.vehicleHeight(car), z: car.z };
+    car.collider.setTranslation(centre);
+    // Turn only into free space: turning beside a wall must not push the car into it.
+    if (yaw !== car.yaw) {
+      let blocked = false;
+      this.world.intersectionsWithShape(centre, yawRotation(yaw), this.vehicleShape, () => {
+        blocked = true;
+        return false;
+      }, undefined, WORLD_ONLY, car.collider, undefined, notGround);
+      if (!blocked) car.yaw = yaw;
+    }
+    car.collider.setRotation(yawRotation(car.yaw));
+    this.vehicleController.computeColliderMovement(car.collider, { x: dx, y: 0, z: dz }, undefined, WORLD_ONLY, notGround);
+    const moved = this.vehicleController.computedMovement();
+    car.x += moved.x;
+    car.z += moved.z;
+    at.x = car.x;
+    at.z = car.z;
+    at.y = this.ground ? groundHeight(this.ground, car.x, car.z) : at.y;
+    car.collider.setTranslation({ x: car.x, y: this.vehicleHeight(car), z: car.z });
+    this.dirty = true;
+    return car.yaw;
+  }
+
+  /** The car body's centre height: its solid part sits above the wheels. */
+  private vehicleHeight(at: { x: number; z: number }): number {
+    const ground = this.ground ? groundHeight(this.ground, at.x, at.z) : 0;
+    return ground + (C.VEHICLE.clearance + C.VEHICLE.bodyTop) / 2;
+  }
+
+  /** True if a car is within `reach` of the box from (minX, minZ) to (maxX, maxZ). */
+  private vehicleNear(minX: number, maxX: number, minZ: number, maxZ: number): boolean {
+    const r = Math.hypot(C.VEHICLE.length, C.VEHICLE.width) / 2;
+    for (const car of this.vehicles.values()) {
+      if (car.x + r >= minX && car.x - r <= maxX && car.z + r >= minZ && car.z - r <= maxZ) return true;
+    }
+    return false;
+  }
+
   moveFighter(body: FighterBody, feet: Vec3, delta: Vec3): boolean {
     if (this.walkOpenGround(body, feet, delta)) return true;
     this.refresh();
@@ -239,6 +326,8 @@ export class RapierPhysics implements Physics {
     const reach = C.FIGHTER_RADIUS + C.OPEN_GROUND_MARGIN;
     if (this.boxGrid.near(Math.min(feet.x, x) - reach, Math.max(feet.x, x) + reach,
       Math.min(feet.z, z) - reach, Math.max(feet.z, z) + reach, feet.y - 1, feet.y + C.FIGHTER_HEIGHT + 1)) return false;
+    if (this.vehicleNear(Math.min(feet.x, x) - reach, Math.max(feet.x, x) + reach,
+      Math.min(feet.z, z) - reach, Math.max(feet.z, z) + reach)) return false;
     const there = groundHeight(ground, x, z);
     const across = Math.hypot(delta.x, delta.z);
     const maxRise = Math.tan((C.MAX_SLOPE_DEGREES * Math.PI) / 180) * across;

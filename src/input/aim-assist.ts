@@ -53,7 +53,8 @@ export class AimAssist {
    */
   find(game: Game, origin: THREE.Vector3, direction: THREE.Vector3, touch: boolean): Lock | null {
     const player = game.player;
-    if (!player.alive || player.inSky || game.phase !== "battle") {
+    // No lock while driving (a driver can't shoot) or before the battle starts.
+    if (!player.alive || player.inSky || player.vehicle || game.phase !== "battle") {
       this.target = null;
       return null;
     }

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { CharacterDef } from "../characters";
 import {
-  BODY_REGIONS, BODY_RIG, FEMALE_FIGURE, FOOT_ROLL, JUMP_POSE, JUMP_SPEED, type Point3, RIFLE, RIFLE_HOLD, RUN_CYCLE, SKY_POSE,
+  BODY_REGIONS, BODY_RIG, DRIVE_POSE, FEMALE_FIGURE, FOOT_ROLL, JUMP_POSE, JUMP_SPEED, type Point3, RIFLE, RIFLE_HOLD, RUN_CYCLE, SKY_POSE,
   SKIN_FALLOFF, SUIT_RECOLOUR, WALK_CYCLE,
 } from "../config";
 import { createWeapon, type WeaponModel } from "./weapon-model";
@@ -190,8 +190,11 @@ export interface PoseInput {
   verticalSpeed: number;
   /** How far up (positive) or down the fighter aims (radians). */
   aimPitch: number;
-  /** Diving or hanging under the parachute: the arms leave the gun for the sky poses. */
-  sky: "dive" | "chute" | null;
+  /**
+   * Diving, hanging under the parachute or sitting at a car's wheel: the arms leave the gun
+   * (slung on the back) for these poses.
+   */
+  sky: "dive" | "chute" | "drive" | null;
 }
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
@@ -499,11 +502,11 @@ export class Body {
    * tips the whole body forward). Under the canopy: upright, hands up on the steering toggles,
    * legs hanging and swaying.
    */
-  private poseSky(sky: "dive" | "chute"): void {
-    const dive = sky === "dive";
-    const pose = dive ? SKY_POSE.dive : SKY_POSE.chute;
+  private poseSky(sky: "dive" | "chute" | "drive"): void {
+    const pose = sky === "dive" ? SKY_POSE.dive : sky === "chute" ? SKY_POSE.chute : DRIVE_POSE;
     const t = this.time;
-    const flutter = Math.sin(t * SKY_POSE.flutterRate) * SKY_POSE.flutter;
+    // The wind flutters the limbs in the air; at the wheel they stay put.
+    const flutter = sky === "drive" ? 0 : Math.sin(t * SKY_POSE.flutterRate) * SKY_POSE.flutter;
     for (const [side, phase] of [["L", 0], ["R", 2]] as const) {
       const sway = Math.sin(t * SKY_POSE.swayRate + phase) * pose.legSway;
       qSwing.setFromAxisAngle(X_AXIS, -(pose.thigh + sway + flutter));

@@ -8,6 +8,7 @@ import { segmentHit, type HitZone } from "./hitboxes";
 import { edgeRadius, groundHeight, isPlayable, type IslandLayout } from "./island";
 import type { Physics, StaticHandle } from "./physics";
 import { createRng, pick, type Rng } from "./rng";
+import { VehicleSystem, type VehicleEvent } from "./vehicle";
 import { Zone } from "./zone";
 
 export interface Bullet {
@@ -47,7 +48,8 @@ export type GameEvent =
   | { kind: "shot"; fighter: Fighter; from: Vector3; direction: Vector3 }
   | { kind: "jump"; fighter: Fighter }
   | { kind: "chute"; fighter: Fighter }
-  | { kind: "land"; fighter: Fighter };
+  | { kind: "land"; fighter: Fighter }
+  | VehicleEvent;
 
 /**
  * Where the match is: the dropship crossing the island, the battle (from the jump on), or
@@ -89,6 +91,8 @@ export class Game {
   readonly kills: KillEvent[] = [];
   readonly bullets: Bullet[] = [];
   readonly wards: Ward[] = [];
+  /** The drivable cars. */
+  readonly vehicles: VehicleSystem;
   time = 0;
   /** Set by the view to hear about hits, impacts and powers. Nothing listens in the sim. */
   onEvent: ((event: GameEvent) => void) | null = null;
@@ -109,6 +113,11 @@ export class Game {
     this.shotRng = createRng(seed ^ 0x5407);
     physics.setGround(island.ground);
     physics.addStaticBoxes(island.boxes);
+    // Before anyone spawns, so nobody starts inside a car.
+    this.vehicles = new VehicleSystem(physics, island, this.fighters, {
+      damage: (target, amount, source, cause) => this.damage(target, amount, source, cause),
+      emit: (event) => this.emit(event),
+    });
     this.zone = new Zone(this.rng, island.zoneRadius, (x, z) => isPlayable(island, x, z));
 
     const names = [...BOT_NAMES];
@@ -289,12 +298,14 @@ export class Game {
       fighter.previousYaw = fighter.yaw;
     }
     for (const bullet of this.bullets) bullet.previousPosition.copy(bullet.position);
+    this.vehicles.storePrevious();
     // The zone's first timer starts when the doors open, not while everyone is still boarding.
     if (this.phase !== "flight") this.zone.update(dt);
     // Last call: nobody is carried out to sea.
     if (this.flight && this.time >= this.flight.lastCall) {
       for (const fighter of this.fighters) if (fighter.sky === "ship") this.jumpOut(fighter);
     }
+    this.vehicles.update(dt);
     for (const fighter of this.fighters) if (fighter.alive) this.updateFighter(fighter, dt);
     this.updateBullets(dt);
     this.updateWards(dt);
@@ -417,6 +428,9 @@ export class Game {
 
   private updateFighter(fighter: Fighter, dt: number): void {
     const { controls } = fighter;
+    // Taken in every step, so a press in the air doesn't wait to fire on landing.
+    const interact = controls.interact;
+    controls.interact = false;
     // Face the aim point (in the air too, so you turn with the camera).
     const faceX = controls.aimPoint.x - fighter.position.x;
     const faceZ = controls.aimPoint.z - fighter.position.z;
@@ -443,6 +457,15 @@ export class Game {
       fighter.healTimeLeft = Math.max(0, fighter.healTimeLeft - dt);
     }
 
+    if (interact) this.vehicles.interact(fighter);
+    if (fighter.vehicle) {
+      // Driving: the car carries you. No shooting or powers at the wheel, but the zone still bites.
+      controls.jump = false;
+      this.vehicles.drive(fighter, dt);
+      this.zoneDamage(fighter, dt);
+      return;
+    }
+
     const delta = new Vector3();
     if (fighter.isDashing) {
       fighter.dashTimeLeft -= dt;
@@ -465,18 +488,22 @@ export class Game {
     if (controls.power && fighter.powerCooldown === 0) this.usePower(fighter);
     if (controls.shoot && fighter.fireCooldown === 0 && !fighter.isDashing) this.shoot(fighter);
 
+    this.zoneDamage(fighter, dt);
+    // A safety net: nobody should get past the edge wall, but if they do, the sea takes them.
+    if (fighter.position.y < C.ISLAND.waterLevel - C.ISLAND.fallOut) this.damage(fighter, fighter.health, null, "the sea");
+  }
+
+  private zoneDamage(fighter: Fighter, dt: number): void {
     if (!this.zone.contains(fighter.position.x, fighter.position.z)) {
       this.damage(fighter, this.zone.damagePerSecond * dt, null, "the zone");
     }
-    // A safety net: nobody should get past the edge wall, but if they do, the sea takes them.
-    if (fighter.position.y < C.ISLAND.waterLevel - C.ISLAND.fallOut) this.damage(fighter, fighter.health, null, "the sea");
   }
 
   /** Fighters are solid to each other: overlapping pairs push apart as part of the move. */
   private addSeparation(fighter: Fighter, delta: Vector3): void {
     const min = C.FIGHTER_RADIUS * 2;
     for (const other of this.fighters) {
-      if (other === fighter || !other.alive || other.inSky) continue;
+      if (other === fighter || !other.alive || other.inSky || other.vehicle) continue;
       const dx = fighter.position.x - other.position.x;
       const dz = fighter.position.z - other.position.z;
       const dist = Math.hypot(dx, dz);
@@ -586,6 +613,7 @@ export class Game {
           // Full damage up close, less toward the edge of the ring.
           const amount = C.NOVA_DAMAGE * (1 - C.NOVA_EDGE_FALLOFF * (dist / C.NOVA_RADIUS));
           this.damage(other, amount, fighter, fighter.power.name);
+          if (other.vehicle) continue; // a driver is hurt, but the car holds them
           // Thrown back through the physics, so nobody is knocked into a wall.
           const push = C.NOVA_KNOCKBACK / Math.max(dist, 0.5);
           this.physics.moveFighter(other.body, other.position, new Vector3(dx * push, 0, dz * push));
@@ -615,7 +643,7 @@ export class Game {
     this.wards.push({ id: this.nextId++, spec, handle: this.physics.addBox(spec), life: C.WALL_LIFETIME });
     // Anyone the wall rises under is pushed out to the nearest side.
     for (const other of this.fighters) {
-      if (other.inSky) continue;
+      if (other.inSky || other.vehicle) continue;
       const out = pushCircleOutOfBox(other.position.x, other.position.z, C.FIGHTER_RADIUS, spec);
       if (!out) continue;
       other.position.x = out.x;

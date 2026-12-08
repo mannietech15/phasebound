@@ -80,6 +80,96 @@ export const COVER = {
   car: { length: 4.4, width: 1.9, height: 1.5 },
   container: { length: 6.1, width: 2.45, height: 2.6 },
 } as const;
+/**
+ * Drivable cars (docs/07-match-flow.md#4--battle). Every island turns some of its parked cars
+ * into cars you can drive; the rest stay as cover. Sizes in metres, speeds in m/s.
+ */
+export const VEHICLE = {
+  /** About this many drivable cars per island, picked from its parked cars. */
+  perIsland: 12,
+  /** The car's footprint and its solid body: from `clearance` above the ground to `bodyTop`. */
+  length: 4.5,
+  width: 2.0,
+  clearance: 0.32,
+  bodyTop: 1.05,
+  /** Distance between the front and rear axles: sets how tightly the car turns. */
+  wheelbase: 2.75,
+  /** Top speed forwards and in reverse, and how quickly it gets there or stops. */
+  maxSpeed: 27,
+  reverseSpeed: 9,
+  acceleration: 11,
+  braking: 24,
+  /** Slowing down with no throttle (rolling and air drag together, m/s per second). */
+  coastDrag: 3.5,
+  /** Most the front wheels turn (radians), and the speed at which that halves (stability at speed). */
+  maxSteer: 0.6,
+  steerHalfSpeed: 16,
+  /** How fast the wheels turn towards where you steer (radians per second). */
+  steerRate: 3.2,
+  /** Asking to go more than this far round (radians) from where the car points means reverse. */
+  reverseAngle: 2.1,
+  /** Steepest ground it climbs (metres up per metre along). It never drives into the sea. */
+  maxClimb: 0.75,
+  /** Pitch and roll ease towards the ground's slope at this rate (per second). */
+  tiltRate: 8,
+  /** Running into something: the share of the speed kept, bouncing back. */
+  crashBounce: -0.2,
+  /** Get in within this distance of the car's side (from its outline). */
+  enterReach: 2.2,
+  /** Getting out: how far beside the car the fighter is put down. */
+  exitGap: 1.1,
+  /** The driver's feet sit this far above the ground (below the body top: only the head shows). */
+  seatHeight: -0.4,
+  /** The seat, from the car's middle: to the left of the heading, and forwards. */
+  seatSide: 0.42,
+  seatForward: -0.25,
+  /** Hitting a fighter: above this speed it hurts, damage per m/s of speed, and the throw. */
+  hitSpeed: 6,
+  hitDamagePerSpeed: 3.2,
+  hitThrow: 3.5,
+  /** One fighter can't be hit again by the same car for this long (s). */
+  hitCooldown: 0.8,
+  /** The share of its speed a car keeps after hitting a fighter. */
+  hitSlowdown: 0.8,
+  /** Stick pushes shorter than this (0 to 1) are ignored: the car coasts. */
+  deadZone: 0.1,
+  /** Wheel radius (for the wheels' spin in the view). */
+  wheelRadius: 0.38,
+  /** Paint variants (view): the body colour picks from VEHICLE_PAINT. */
+  variants: 4,
+} as const;
+
+/** Car paint, by variant (view only): the body, and the livery's stripes, hoops and calipers. */
+export const VEHICLE_PAINT = [
+  { body: 0x141017, trim: 0xe0243a }, // gloss black, PhaseBound red
+  { body: 0xb3121f, trim: 0x141017 }, // crimson, black
+  { body: 0xe7e2e4, trim: 0xe0243a }, // pearl, red
+  { body: 0x343a44, trim: 0xff3b50 }, // gunmetal, hot red
+] as const;
+
+/** The car model's shape and finish (view only; see view/vehicle-model.ts). */
+export const VEHICLE_LOOK = {
+  /** Wheel hubs from the middle, sideways (the tyres' outer faces sit flush with the body). */
+  track: 0.85,
+  tyreWidth: 0.3,
+  rimRadius: 0.27,
+  /** Space between a tyre and its wheel arch. */
+  archGap: 0.07,
+  /** How much the sides lean in towards the top (a share of the width). */
+  tumblehome: 0.2,
+  /** Light colours: the tail bar, and the strip and pool of light underneath. */
+  tail: 0xff1830,
+  underglow: 0xff2a44,
+  /** How bright the pool of light under the car is (0 to 1). */
+  poolOpacity: 0.5,
+  /** Paint: metalness, roughness, and the clear coat's strength. */
+  metalness: 0.45,
+  roughness: 0.32,
+  clearcoat: 0.8,
+  /** The canopy's smoked glass: how see-through it is (the driver shows as a silhouette). */
+  glassOpacity: 0.78,
+} as const;
+
 // ── Fighter body ────────────────────────────────────────────────────────────────────────────
 export const FIGHTER_RADIUS = 0.6;
 export const FIGHTER_HEIGHT = 1.9;
@@ -335,6 +425,23 @@ export const CAMERA = {
   demoFollow: 0.08,
   /** Aim at this distance when the crosshair points at the sky. */
   aimFallbackDistance: 80,
+} as const;
+
+/** The chase camera while you drive (view only). */
+export const VEHICLE_VIEW = {
+  /** Distance behind and height of the point the camera looks over. */
+  distance: 8,
+  pivotHeight: 1.9,
+  /** Looking down over the car when you get in (radians; negative is down). */
+  pitch: -0.16,
+  /** A wider lens at top speed, to feel it. */
+  fastFov: 80,
+  /** How quickly the camera swings round behind the car (per second), once you stop looking around. */
+  follow: 2.5,
+  /** Seconds after you last moved the camera before it swings back behind the car. */
+  lookHold: 1.2,
+  /** The car's own length, which the wall check starts behind. */
+  wallStart: 3,
 } as const;
 
 /** Cameras and effects for the flight and the drop (view only). */
@@ -712,6 +819,21 @@ export const SKY_POSE = {
   slung: [0.02, 1.22, -0.19],
   slungTilt: [-Math.PI / 2, 0, 0.55],
 } as const satisfies { dive: SkyLimbs; chute: SkyLimbs; slung: Point3; slungTilt: Point3 } & Record<string, unknown>;
+
+/** Sitting at the wheel (view only): the same limb settings as the sky poses. */
+export const DRIVE_POSE = {
+  upperArm: [0.12, -0.45, 1],
+  foreArm: [-0.25, 0.15, 1],
+  palm: [-1, 0, 0],
+  thigh: 1.45,
+  knee: 1.35,
+  toes: 0.35,
+  legSway: 0,
+  arch: -0.12,
+  look: 0.05,
+  hair: 0.35,
+  fingerCurl: 1.4,
+} as const satisfies SkyLimbs;
 
 interface SkyLimbs {
   upperArm: Point3;

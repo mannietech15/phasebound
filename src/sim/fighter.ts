@@ -3,6 +3,7 @@ import type { CharacterDef, Loadout, Power } from "../characters";
 import type { WeaponDef } from "../weapons";
 import { MUZZLE } from "../config";
 import type { FighterBody } from "./physics";
+import type { Vehicle } from "./vehicle";
 
 /** What a fighter wants to do this step. The player's input and the bot AI both fill this in. */
 export interface Controls {
@@ -14,6 +15,8 @@ export interface Controls {
   power: boolean;
   /** A jump was pressed (in the air: open the parachute). The rules clear it once taken in. */
   jump: boolean;
+  /** Get into a car nearby, or out of the one you drive. The rules clear it once taken in. */
+  interact: boolean;
 }
 
 /**
@@ -23,7 +26,7 @@ export interface Controls {
 export type SkyState = "ship" | "dive" | "chute" | null;
 
 export function emptyControls(): Controls {
-  return { move: new Vector2(), aimPoint: new Vector3(), shoot: false, power: false, jump: false };
+  return { move: new Vector2(), aimPoint: new Vector3(), shoot: false, power: false, jump: false, interact: false };
 }
 
 /**
@@ -67,6 +70,8 @@ export class Fighter {
   chuteOpen = 0;
   /** Seconds the fall has been stopped by something (a steep roof or slope): long enough means landed. */
   skyStall = 0;
+  /** The car this fighter is driving, or null on foot. */
+  vehicle: Vehicle | null = null;
   readonly weapon: WeaponDef;
   readonly power: Power;
 

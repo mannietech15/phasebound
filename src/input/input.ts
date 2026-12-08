@@ -4,6 +4,7 @@ export class Input {
   private mouseDown = false;
   private powerPressed = false;
   private jumpPressed = false;
+  private interactPressed = false;
   private dx = 0;
   private dy = 0;
   /** Off in the lobby, so clicking the stage picks a fighter instead of grabbing the mouse. */
@@ -13,6 +14,7 @@ export class Input {
     window.addEventListener("keydown", (e) => {
       this.keys.add(e.code);
       if (e.code === "KeyQ" && !e.repeat) this.powerPressed = true;
+      if (e.code === "KeyE" && !e.repeat) this.interactPressed = true;
       if (e.code === "Space") {
         // Otherwise Space also "clicks" the focused menu button and restarts the match.
         if (this.locked) e.preventDefault();
@@ -66,6 +68,13 @@ export class Input {
   takeJump(): boolean {
     const pressed = this.jumpPressed;
     this.jumpPressed = false;
+    return pressed;
+  }
+
+  /** True once per E press: get into a car, or out of it. */
+  takeInteract(): boolean {
+    const pressed = this.interactPressed;
+    this.interactPressed = false;
     return pressed;
   }
 

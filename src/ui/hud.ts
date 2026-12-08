@@ -1,6 +1,14 @@
 import { DROP } from "../config";
 import type { Game, KillEvent } from "../sim/game";
 
+/** Whether you're at a car's wheel, beside a free one, or neither. */
+export function vehicleState(game: Game): "driving" | "near" | null {
+  const { player } = game;
+  if (!player.alive) return null;
+  if (player.vehicle) return "driving";
+  return game.vehicles.enterable(player) ? "near" : null;
+}
+
 function el<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
   if (!found) throw new Error(`Missing #${id} in index.html`);
@@ -31,7 +39,7 @@ export class Hud {
   hideAll(): void {
     this.end.hidden = true;
     this.hud.hidden = true;
-    document.body.classList.remove("in-sky");
+    document.body.classList.remove("in-sky", "driving");
   }
 
   startMatch(game: Game): void {
@@ -60,6 +68,17 @@ export class Hud {
     el("zone-warning").hidden = !player.alive || zone.contains(player.position.x, player.position.z);
     while (this.shownKills < game.kills.length) this.addKill(game.kills[this.shownKills++]!);
     this.updateDrop(game, altitude, touch);
+    this.updateVehicle(game, touch);
+  }
+
+  /** "[E] Drive" beside a free car, "[E] Exit" at the wheel; no crosshair while driving. */
+  private updateVehicle(game: Game, touch: boolean): void {
+    const state = vehicleState(game);
+    document.body.classList.toggle("driving", state === "driving");
+    const prompt = el("interact");
+    // Phones have the Drive button instead.
+    prompt.hidden = state === null || touch;
+    el("interact-label").textContent = state === "driving" ? "Exit" : "Drive";
   }
 
   /** The countdown aboard the dropship, then the altimeter and parachute hints on the way down. */
@@ -112,7 +131,7 @@ export class Hud {
     this.end.classList.toggle("won", won);
     this.end.hidden = false;
     this.hud.hidden = true;
-    document.body.classList.remove("in-sky");
+    document.body.classList.remove("in-sky", "driving");
   }
 
   private addKill(kill: KillEvent): void {

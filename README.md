@@ -24,8 +24,15 @@ Other commands: `npm test` (unit tests), `npm run sim -- 300` (300 bot matches),
 Open the address it prints (usually http://localhost:5173). After the intro you're in the lobby.
 Its four tabs pick your **fighter** (turn them with the arrows, click one, or press ← →), your
 **gun**, your **power** and the **island**; the card on the right shows your loadout. Press
-**Deploy**: the dropship *Cindral* carries everyone over the island, the doors open after 3 s and
-you skydive. Press Space to open your parachute, or let it open itself 75 m above the ground.
+**Deploy**: the dropship *Cindral* flies in from the sea and crosses the whole island. The doors
+open after 3 s; press Space to dive out over the spot you want (anyone still aboard is dropped
+before the far coast). In freefall, Space opens your parachute, or it opens itself 75 m above
+the ground.
+
+When the crosshair is already close to an enemy (within about a metre of their body, in range
+and in sight), it locks on: the crosshair turns red, brackets frame them, and your shots go to
+them. Far from everyone it does nothing, so it never pulls your aim onto someone you weren't
+aiming at. Walk up to one of the island's cars and a **Drive** prompt appears.
 
 | Key | Action |
 | --- | --- |
@@ -33,15 +40,20 @@ you skydive. Press Space to open your parachute, or let it open itself 75 m abov
 | Mouse | Aim (click the game first to capture the mouse) |
 | Left click or F | Shoot |
 | Q | Use your power |
-| Space | Jump; in freefall, open the parachute |
+| Space | Jump; aboard the dropship, dive out; in freefall, open the parachute |
+| E | Get into a car nearby (Drive), or out of it (Exit) |
 | Esc | Free the mouse |
+
+Driving: W A S D steer the car towards where you push (push behind you to reverse). A driver
+can't shoot, but can be shot in the head through the glass; a fast car knocks people over.
 
 ### On a phone
 
 Open the game on a phone (or add `?touch=1` on a laptop to try it): a joystick appears under
 your left thumb, drag on the right to look, and use the round buttons to fire (hold and drag to
 aim while firing), jump and use your power. **Auto** fires for you when the crosshair is on an
-enemy. In freefall the jump button becomes the parachute button. Play sideways; Deploy goes
+enemy, and the camera eases onto an enemy you're locked onto. Aboard the dropship the jump
+button dives out; in freefall it opens the parachute. Near a car a **Drive** button appears. Play sideways; Deploy goes
 full screen.
 
 ### Install it as an app
