@@ -177,6 +177,25 @@ describe("cars", () => {
     game.dispose();
   });
 
+  it("a car left rolling still credits its last driver with the hit", () => {
+    const { game, player, target, car } = setup();
+    // Out of the way while driving; in the path of the car rolling on (about 38 m from 16 m/s).
+    place(game, target, 3, 30);
+    target.health = 5;
+    interact(game, player);
+    player.controls.move.set(0, 1);
+    run(game, 1.5);
+    player.controls.move.set(0, 0);
+    interact(game, player); // out at speed: the empty car rolls on
+    expect(player.vehicle).toBeNull();
+    expect(car.speed).toBeGreaterThan(C.VEHICLE.hitSpeed);
+    run(game, 6);
+    expect(target.alive).toBe(false);
+    expect(game.kills.at(-1)?.killer).toBe(player);
+    expect(player.kills).toBe(1);
+    game.dispose();
+  });
+
   it("a slow car stops at a fighter instead of driving through them", () => {
     const { game, player, target, car } = setup();
     place(game, target, 3, 4);
