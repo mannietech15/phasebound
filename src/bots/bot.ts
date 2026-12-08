@@ -71,7 +71,7 @@ export class BotBrain {
     this.trackStuck(dt);
 
     const move = new Vector2();
-    const target = this.target?.alive ? this.target : null;
+    const target = this.target?.alive && !this.target.inSky ? this.target : null;
     const { center, radius } = game.zone;
     const fromCenter = Math.hypot(self.position.x - center.x, self.position.z - center.y);
     const fleeing = fromCenter > radius - BOT.zoneMargin;
@@ -206,7 +206,8 @@ export class BotBrain {
     let bestDist: number = Math.max(BOT.sight, this.self.weapon.engageRange);
     let bestSeen = false;
     for (const other of game.fighters) {
-      if (other === this.self || !other.alive) continue;
+      // Someone aboard the ship or under a parachute can't be hurt yet: not worth a bullet.
+      if (other === this.self || !other.alive || other.inSky) continue;
       const dist = other.position.distanceTo(this.self.position);
       if (dist >= bestDist) continue;
       const otherEye = other.position.clone();
