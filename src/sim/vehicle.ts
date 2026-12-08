@@ -41,6 +41,11 @@ export class Vehicle {
   /** How far the wheels have turned, in radians. View only. */
   wheelSpin = 0;
   driver: Fighter | null = null;
+  /**
+   * Who got out while it was still rolling: a car left at speed keeps going, and anyone it
+   * runs over is their hit. Forgotten once the car stops or someone else gets in.
+   */
+  lastDriver: Fighter | null = null;
 
   constructor(readonly id: number, readonly variant: number, readonly body: VehicleBody, at: Vector3, yaw: number) {
     this.position.copy(at);
@@ -120,6 +125,7 @@ export class VehicleSystem {
       car.steer = approach(car.steer, 0, V.steerRate * dt);
       car.speed = approach(car.speed, 0, V.coastDrag * dt);
       this.roll(car, dt);
+      if (car.speed === 0) car.lastDriver = null;
     }
   }
 
@@ -158,6 +164,7 @@ export class VehicleSystem {
   board(fighter: Fighter, car: Vehicle): boolean {
     if (car.driver || fighter.vehicle || !fighter.alive || fighter.inSky) return false;
     car.driver = fighter;
+    car.lastDriver = null;
     fighter.vehicle = car;
     fighter.verticalSpeed = 0;
     fighter.jumpBuffer = 0;
@@ -217,6 +224,8 @@ export class VehicleSystem {
       fighter.verticalSpeed = 0;
       fighter.grounded = true;
       car.driver = null;
+      // A driver who died at the wheel isn't credited with where the empty car rolls.
+      car.lastDriver = fighter.alive ? fighter : null;
       this.hooks.emit({ kind: "exit", fighter, vehicle: car });
       return true;
     }
@@ -307,7 +316,7 @@ export class VehicleSystem {
     this.hitAgain.set(target, this.time + V.hitCooldown);
     car.speed *= V.hitSlowdown;
     this.hooks.emit({ kind: "carHit", at: target.position.clone(), target, vehicle: car });
-    this.hooks.damage(target, speed * V.hitDamagePerSpeed, car.driver, "a car");
+    this.hooks.damage(target, speed * V.hitDamagePerSpeed, car.driver ?? car.lastDriver, "a car");
   }
 
   /** Puts the driver in the seat: low, so only the head shows above the doors. */
