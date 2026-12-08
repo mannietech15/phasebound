@@ -195,6 +195,33 @@ describe("movement", () => {
     game.dispose();
   });
 
+  it("Stone Ward pushes a fighter to the far side when the near side is inside a wall", () => {
+    const { game, player, target } = duel("nyra");
+    // The target stands just past the ward's middle, so the near side is the one away from
+    // Nyra; a stone block fills that spot.
+    place(game, target, 0, C.WALL_DISTANCE + 0.1);
+    const blocked = C.WALL_DISTANCE + C.WALL_HALF_THICKNESS + C.FIGHTER_RADIUS;
+    game.physics.addBox(uprightBox("stone", 0, 0, blocked + 0.4, 2, 0.6, 3));
+    player.controls.aimPoint.set(0, 1, 10);
+    player.controls.power = true;
+    game.step(C.SIM_STEP);
+    expect(game.wards[0]).toBeDefined();
+    expect(target.position.z).toBeLessThanOrEqual(C.WALL_DISTANCE - C.WALL_HALF_THICKNESS - C.FIGHTER_RADIUS + 0.01);
+    game.dispose();
+  });
+
+  it("Stone Ward leaves dead bodies where they fell", () => {
+    const { game, player, target } = duel("nyra");
+    place(game, target, 0, C.WALL_DISTANCE);
+    target.alive = false;
+    player.controls.aimPoint.set(0, 1, 10);
+    player.controls.power = true;
+    game.step(C.SIM_STEP);
+    expect(game.wards[0]).toBeDefined();
+    expect(target.position.z).toBeCloseTo(C.WALL_DISTANCE, 5);
+    game.dispose();
+  });
+
   it("fighters stay on the ground while pushing into a wall", () => {
     const { game, player } = duel("kael");
     game.physics.addBox(uprightBox("stone", 2, 0, 0, 0.5, 3, 2.4, 0.4));

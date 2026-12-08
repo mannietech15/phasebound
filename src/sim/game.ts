@@ -641,15 +641,25 @@ export class Game {
       variant: 0,
     };
     this.wards.push({ id: this.nextId++, spec, handle: this.physics.addBox(spec), life: C.WALL_LIFETIME });
-    // Anyone the wall rises under is pushed out to the nearest side.
+    // Anyone the wall rises under is pushed out to the nearest side, or to the far side when
+    // the near one is inside something solid (a building wall, a crate, another ward).
     for (const other of this.fighters) {
-      if (other.inSky || other.vehicle) continue;
-      const out = pushCircleOutOfBox(other.position.x, other.position.z, C.FIGHTER_RADIUS, spec);
-      if (!out) continue;
+      if (!other.alive || other.inSky || other.vehicle) continue;
+      const near = pushCircleOutOfBox(other.position.x, other.position.z, C.FIGHTER_RADIUS, spec);
+      if (!near) continue;
+      const far = pushCircleOutOfBox(2 * spec.x - other.position.x, 2 * spec.z - other.position.z, C.FIGHTER_RADIUS, spec);
+      const out = [near, far].find((spot) => spot && this.standsClear(spot.x, other.position.y, spot.z)) ?? near;
       other.position.x = out.x;
       other.position.z = out.z;
       this.physics.teleportFighter(other.body, other.position);
     }
+  }
+
+  /** True if a fighter standing with their feet at this point overlaps nothing solid. */
+  private standsClear(x: number, feetY: number, z: number): boolean {
+    // A little slimmer than the fighter, so just touching a wall still counts as clear.
+    const radius = C.FIGHTER_RADIUS * C.CLEAR_CHECK_SHRINK;
+    return !this.physics.isSolid({ x, y: feetY + C.FIGHTER_HEIGHT / 2 + 0.1, z }, radius);
   }
 
   private updateWards(dt: number): void {

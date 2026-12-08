@@ -235,6 +235,8 @@ export const WALL_HALF_THICKNESS = 0.45;
 export const WALL_HEIGHT = 2.6;
 /** How far in front of Nyra the wall rises. */
 export const WALL_DISTANCE = 2.6;
+/** Share of FIGHTER_RADIUS used to test that a spot is clear, so touching a wall still counts as clear. */
+export const CLEAR_CHECK_SHRINK = 0.9;
 export const WALL_LIFETIME = 6;
 /** The wall starts this far below Nyra's feet, so it meets sloping ground without a gap. */
 export const WALL_SINK_DEPTH = 0.6;
