@@ -1,10 +1,11 @@
 import { Vector2, Vector3 } from "three";
-import { BOT, BOT_AIM_SPREAD, DROP, NAV, NOVA_RADIUS } from "../config";
+import { BOT, BOT_AIM_SPREAD, DROP, NAV, NOVA_RADIUS, VEHICLE } from "../config";
 import type { Navigator } from "../nav/navigator";
 import { buildingHeight, buildingStyle, roofReachable } from "../sim/buildings";
 import type { Fighter } from "../sim/fighter";
 import type { Game } from "../sim/game";
 import type { Vec3 } from "../sim/physics";
+import type { Vehicle } from "../sim/vehicle";
 import { groundHeight } from "../sim/island";
 import { between, type Rng } from "../sim/rng";
 
@@ -33,7 +34,12 @@ export class BotBrain {
   private corner = 0;
   private repathIn = 0;
   /** What the current path leads to, so a new goal means a new path. */
-  private pathFor: "wander" | "chase" | "zone" | null = null;
+  private pathFor: "wander" | "chase" | "zone" | "car" | null = null;
+  /** The free car this bot is walking to, to drive to the zone; and how long its own car has been stuck. */
+  private car: Vehicle | null = null;
+  private carStuckFor = 0;
+  /** The last car this bot left stuck: not worth taking again. */
+  private abandoned: Vehicle | null = null;
   /** In the drop: where this bot wants to land, and the height it opens its parachute at. */
   private landing: Vector3 | null = null;
   private chuteAt = 0;
@@ -51,8 +57,13 @@ export class BotBrain {
     const controls = self.controls;
     controls.shoot = false;
     controls.power = false;
+    controls.interact = false;
     if (self.inSky) {
       this.skydive(game);
+      return;
+    }
+    if (self.vehicle) {
+      this.driveCar(game, self.vehicle, dt);
       return;
     }
 
@@ -76,7 +87,9 @@ export class BotBrain {
     const fromCenter = Math.hypot(self.position.x - center.x, self.position.z - center.y);
     const fleeing = fromCenter > radius - BOT.zoneMargin;
 
-    if (fleeing) {
+    if ((fleeing || !target) && !this.targetSeen && this.goToCar(game, fromCenter, move)) {
+      // Walking to a free car, to drive the long way to the zone.
+    } else if (fleeing) {
       // The zone overrides everything near its edge: head for the middle.
       if (!this.followPath("zone", { x: center.x, y: self.position.y, z: center.y }, NAV.repathEvery, move)) {
         move.set(center.x - self.position.x, center.y - self.position.z).normalize();
@@ -175,7 +188,7 @@ export class BotBrain {
    * Steers along a navigation path to `goal`, planning one when needed. Returns false when
    * there's no navigation mesh or no path, so the caller can fall back to moving directly.
    */
-  private followPath(purpose: "wander" | "chase" | "zone", goal: Vec3, repathEvery: number, move: Vector2): boolean {
+  private followPath(purpose: "wander" | "chase" | "zone" | "car", goal: Vec3, repathEvery: number, move: Vector2): boolean {
     if (!this.nav) return false;
     const { self } = this;
     if (this.pathFor !== purpose || this.repathIn <= 0 || this.corner >= this.path.length) {
@@ -300,6 +313,72 @@ export class BotBrain {
     const town = towns.length > 0 && this.rng() < BOT.townLandingChance ? towns[Math.floor(this.rng() * towns.length)] : undefined;
     if (town) return game.openPoint(this.rng, town.def.radius * 0.9, town.def.x, town.def.z);
     return game.openPoint(this.rng, reach * 0.6, cx, cz);
+  }
+
+  /**
+   * Far from the zone's middle, a free car nearby is quicker than running: walk to it and get in.
+   * Returns false (run on foot) when no car is worth it.
+   */
+  private goToCar(game: Game, fromCenter: number, move: Vector2): boolean {
+    const { self } = this;
+    if (fromCenter < BOT.driveFrom) {
+      this.car = null;
+      return false;
+    }
+    if (!this.car || this.car.driver || this.car.position.distanceTo(self.position) > BOT.carSearch) {
+      this.car = null;
+      let best: number = BOT.carSearch;
+      for (const car of game.vehicles.list) {
+        const distance = car.position.distanceTo(self.position);
+        if (!car.driver && car !== this.abandoned && distance < best) {
+          this.car = car;
+          best = distance;
+        }
+      }
+    }
+    const car = this.car;
+    if (!car) return false;
+    if (game.vehicles.enterable(self) === car) {
+      self.controls.interact = true;
+      this.car = null;
+      this.carStuckFor = 0;
+      return true;
+    }
+    // Head for the driver's door: the car's middle is a hole in the navigation mesh. No way
+    // there, or no progress, and it isn't worth it: run on foot like any other bot.
+    const side = VEHICLE.width / 2 + VEHICLE.exitGap;
+    const door = {
+      x: car.position.x + Math.cos(car.yaw) * side,
+      y: car.position.y,
+      z: car.position.z - Math.sin(car.yaw) * side,
+    };
+    if (this.stuckFor > BOT.stuckAfter || !this.followPath("car", door, NAV.repathEvery, move)) {
+      this.abandoned = car;
+      this.car = null;
+      return false;
+    }
+    move.multiplyScalar(BOT.zoneRunWeight);
+    return true;
+  }
+
+  /** At the wheel: drive for the zone's middle; get out near it, or when stuck. */
+  private driveCar(game: Game, car: Vehicle, dt: number): void {
+    const { self } = this;
+    const { center, radius } = game.zone;
+    const toX = center.x - self.position.x;
+    const toZ = center.y - self.position.z;
+    const fromCenter = Math.hypot(toX, toZ);
+    this.carStuckFor = Math.abs(car.speed) < BOT.carStuckSpeed ? this.carStuckFor + dt : 0;
+    const stuck = this.carStuckFor > BOT.carStuckAfter;
+    // Out near the middle; in a zone smaller than that, once well inside its edge.
+    const exitAt = Math.min(BOT.driveTo, Math.max(radius - BOT.carExitInside, BOT.carExitInside));
+    if (fromCenter < exitAt || stuck) {
+      if (stuck) this.abandoned = car;
+      self.controls.move.set(0, 0);
+      self.controls.interact = true; // out; tried again next step if there's no room yet
+      return;
+    }
+    self.controls.move.set(toX / fromCenter, toZ / fromCenter);
   }
 
   private trackStuck(dt: number): void {

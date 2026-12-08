@@ -259,6 +259,42 @@ describe("cars", () => {
     game.dispose();
   });
 
+  it("a bot far from the zone takes a nearby car, drives in, and gets out inside", () => {
+    const { game, player, target } = setup();
+    target.alive = false;
+    game.zone.radius = 40; // a small zone round the middle, 170 m away
+    place(game, player, 0, -170);
+    const car = game.vehicles.spawn(3, -170, 0);
+    const brain = new BotBrain(player, createRng(5));
+    let drove = false;
+    for (let i = 0; i < 25 / C.SIM_STEP; i++) {
+      brain.think(game, C.SIM_STEP);
+      game.step(C.SIM_STEP);
+      if (player.vehicle === car) drove = true;
+      if (drove && !player.vehicle) break;
+    }
+    expect(drove).toBe(true);
+    expect(player.vehicle).toBeNull();
+    expect(player.alive).toBe(true);
+    expect(Math.hypot(player.position.x, player.position.z)).toBeLessThan(game.zone.radius);
+    game.dispose();
+  });
+
+  it("a bot near the zone's middle doesn't bother with a car", () => {
+    const { game, player, target } = setup();
+    target.alive = false;
+    game.zone.radius = 40;
+    place(game, player, 0, -60); // 20 m out: a short run
+    game.vehicles.spawn(3, -60, 0);
+    const brain = new BotBrain(player, createRng(5));
+    for (let i = 0; i < 3 / C.SIM_STEP; i++) {
+      brain.think(game, C.SIM_STEP);
+      game.step(C.SIM_STEP);
+      expect(player.vehicle).toBeNull();
+    }
+    game.dispose();
+  });
+
   it("a driver who dies falls out, and the car rolls to a stop", () => {
     const { game, player, car } = setup();
     interact(game, player);

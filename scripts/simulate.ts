@@ -36,6 +36,7 @@ interface MatchSummary {
   time: number;
   hits: number;
   headshots: number;
+  carTrips: number;
 }
 
 interface Range {
@@ -60,10 +61,10 @@ async function runRange({ from, to }: Range): Promise<MatchSummary[]> {
   for (let seed = from; seed <= to; seed++) {
     // The player's slot takes every gun and power in turn, like the bots' random picks.
     const loadout = { weapon: WEAPONS[(seed * 7) % WEAPONS.length]!, power: POWER_LIST[(seed * 3) % POWER_LIST.length]! };
-    const { game, hits, headshots, fallTimes, jumpTimes } = playMatch(CHARACTERS[seed % CHARACTERS.length]!, seed, undefined, undefined, loadout);
+    const { game, hits, headshots, carTrips, fallTimes, jumpTimes } = playMatch(CHARACTERS[seed % CHARACTERS.length]!, seed, undefined, undefined, loadout);
     const champion = game.aliveCount === 1 ? game.fighters.find((f) => f.alive) ?? null : null;
     summaries.push({
-      seed, map: mapForSeed(seed).name, hits, headshots, time: game.time, fallTimes, jumpTimes,
+      seed, map: mapForSeed(seed).name, hits, headshots, carTrips, time: game.time, fallTimes, jumpTimes,
       winner: champion?.def.name ?? null,
       winnerWeapon: champion?.weapon.name ?? null,
       winnerPower: champion?.power.name ?? null,
@@ -86,6 +87,7 @@ function report(matches: number, summaries: MatchSummary[], seconds: number): vo
   let draws = 0;
   let hits = 0;
   let headshots = 0;
+  let carTrips = 0;
   for (const s of summaries.sort((a, b) => a.seed - b.seed)) {
     for (const name of s.picks) picks.set(name, (picks.get(name) ?? 0) + 1);
     for (const cause of s.causes) causes.set(cause, (causes.get(cause) ?? 0) + 1);
@@ -94,6 +96,7 @@ function report(matches: number, summaries: MatchSummary[], seconds: number): vo
     totalTime += s.time;
     hits += s.hits;
     headshots += s.headshots;
+    carTrips += s.carTrips;
   }
   console.log(`${matches} matches, average length ${(totalTime / matches).toFixed(0)} s, draws ${draws}`);
   console.log(`Simulated in ${seconds.toFixed(1)} s (${(totalTime / seconds).toFixed(0)}x real time)`);
@@ -129,6 +132,7 @@ function report(matches: number, summaries: MatchSummary[], seconds: number): vo
   console.log("\nEliminations by cause:");
   for (const [cause, count] of [...causes].sort((a, b) => b[1] - a[1])) console.log(`  ${cause.padEnd(12)} ${count}`);
   console.log(`\nShots that hit: ${hits}, headshots: ${headshots} (${((100 * headshots) / Math.max(hits, 1)).toFixed(1)}%)`);
+  console.log(`Bots took a car ${carTrips} times (${(carTrips / matches).toFixed(1)} per match)`);
   const stuck = summaries.filter((s) => s.timedOut).map((s) => s.seed);
   if (stuck.length > 0) {
     console.log(`\nFAILED: ${stuck.length} matches never ended (seeds ${stuck.join(", ")})`);

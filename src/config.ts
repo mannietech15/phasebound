@@ -306,6 +306,18 @@ export const BOT = {
   /** The zone takes over near its edge: run for the middle. */
   zoneMargin: 4,
   zoneRunWeight: 1.5,
+  /**
+   * Cars: a bot more than `driveFrom` metres from the zone's middle, with no enemy in sight,
+   * takes a free car within `carSearch` metres and drives in early, as a player would. It gets
+   * out `driveTo` metres from the middle (or `carExitInside` metres inside a smaller zone's
+   * edge), or when the car has been stuck (slower than `carStuckSpeed` m/s for `carStuckAfter` s).
+   */
+  driveFrom: 150,
+  driveTo: 60,
+  carSearch: 45,
+  carExitInside: 15,
+  carStuckSpeed: 1.5,
+  carStuckAfter: 1.2,
   /** Share of wander goals that are a building's upper floor or roof (with a navigation mesh). */
   climbChance: 0.3,
   /** Wander targets are picked within this share of the zone radius. */
