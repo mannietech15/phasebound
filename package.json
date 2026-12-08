@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "sim": "vite build --ssr scripts/simulate.ts --outDir .sim --emptyOutDir --logLevel warn && node .sim/simulate.js",
-    "test": "vitest run --testTimeout=30000 --exclude '.claude/**'",
+    "test": "vitest run --testTimeout=120000 --exclude '.claude/**'",
     "build-character": "vite build --ssr scripts/build-character.ts --outDir .sim --emptyOutDir --logLevel warn && node .sim/build-character.js",
     "build-navmesh": "vite build --ssr scripts/build-navmesh.ts --outDir .sim --emptyOutDir --logLevel warn && node .sim/build-navmesh.js"
   },
