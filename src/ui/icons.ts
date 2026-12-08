@@ -12,6 +12,10 @@ export const LINE_ICONS = {
   fire: "M12 2v5M12 17v5M2 12h5M17 12h5M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6",
   jump: "M5 15l7-7l7 7M5 20l7-7l7 7",
   chute: "M3 11a9 6 0 0 1 18 0M3 11l9 9l9-9M8.5 11l3.5 9l3.5-9",
+  /** A low car from the side. */
+  drive: "M2 16v-3l3.5-1.2L9 8h6l4.5 3.8l2.5.7V16h-1.5M7.5 16h9M2 16h1.5M5.5 14a2 2 0 1 0 0 4a2 2 0 1 0 0-4M18.5 14a2 2 0 1 0 0 4a2 2 0 1 0 0-4",
+  /** Out through a door. */
+  exit: "M14 4h5v16h-5M10 8l-4 4l4 4M6 12h10",
 } as const;
 
 export const POWER_ICONS: Record<PowerKind, string> = {

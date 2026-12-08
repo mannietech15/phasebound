@@ -7,6 +7,7 @@ import { FighterView } from "./fighter-view";
 import { IslandView } from "./island-view";
 import type { QualityPreset } from "./quality";
 import { SkyView } from "./sky-view";
+import { VehicleView } from "./vehicle-view";
 import { ZoneView } from "./zone-view";
 
 /** How one bullet is drawn: a glowing tracer streak, or (for fire fighters) a fireball. */
@@ -43,6 +44,7 @@ export class GameView {
   });
   private readonly fireballGeometry = new THREE.IcosahedronGeometry(1, 2);
   private readonly sky: SkyView;
+  private readonly vehicles: VehicleView;
   /** The island's own fog, which thins as the camera climbs. */
   private readonly fogDensity: number;
 
@@ -58,6 +60,8 @@ export class GameView {
       }));
       return view;
     });
+    this.vehicles = new VehicleView(game.vehicles.list);
+    this.scene.add(this.vehicles.group);
     this.scene.add(this.effects.group);
     this.sky = new SkyView(game, quality);
     this.scene.add(this.sky.group);
@@ -91,6 +95,7 @@ export class GameView {
       const f = view.fighter;
       if (f.alive && f.healTimeLeft > 0) this.effects.healAura(view.group.position, frameTime, f.def.color);
     }
+    this.vehicles.sync(alpha);
     this.zone.sync(camera.position.y);
     const player = this.fighters[this.game.player.id]?.group.position ?? camera.position;
     this.sky.update(alpha, frameTime, camera.position, player);
@@ -109,6 +114,7 @@ export class GameView {
   dispose(): void {
     this.game.onEvent = null;
     this.sky.dispose();
+    this.vehicles.dispose();
     disposeObject(this.scene);
     this.effects.dispose();
     this.tracerGeometry.dispose();
@@ -194,6 +200,13 @@ export class GameView {
         break;
       case "heal":
         break; // drawn every frame while it lasts, in sync()
+      case "carHit":
+        this.effects.hit(event.at, event.target.def.color, false);
+        this.fighters[event.target.id]?.flash();
+        break;
+      case "crash":
+        this.effects.impact(event.at);
+        break;
     }
   }
 }

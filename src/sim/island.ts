@@ -1,4 +1,4 @@
-import { COVER, ISLAND as I } from "../config";
+import { COVER, ISLAND as I, VEHICLE } from "../config";
 import { BUILDING_STYLES, type BuildingStyleId, type MapDef, type TownDef } from "../maps";
 import { type BoxSpec, uprightBox } from "./boxes";
 import { buildingHeight, buildingParts, type BuildingPlan, type StairFlight } from "./buildings";
@@ -35,6 +35,16 @@ export interface RoadSegment {
   readonly street: boolean;
 }
 
+/** A car parked where a match starts, which anyone can drive. Not a box: it moves. */
+export interface VehicleSpot {
+  readonly x: number;
+  readonly z: number;
+  /** Which way it points (0 faces +z, like a fighter's yaw). */
+  readonly yaw: number;
+  /** Paint (view only). */
+  readonly variant: number;
+}
+
 export interface IslandLayout {
   readonly def: MapDef;
   readonly ground: Heightfield;
@@ -44,6 +54,8 @@ export interface IslandLayout {
   readonly stairs: readonly StairFlight[];
   readonly towns: readonly TownLayout[];
   readonly roads: readonly RoadSegment[];
+  /** Drivable cars. They aren't in `boxes`: the physics moves them, and bots path round them. */
+  readonly vehicles: readonly VehicleSpot[];
   /** The invisible wall's corners, going round the island. */
   readonly edge: readonly { x: number; z: number }[];
   /** The zone starts as this circle round the middle: it covers the whole island. */
@@ -115,6 +127,7 @@ class IslandBuilder {
   private readonly buildings: BuildingPlan[] = [];
   private readonly stairs: StairFlight[] = [];
   private readonly roads: RoadSegment[] = [];
+  private readonly vehicles: VehicleSpot[] = [];
   private readonly taken: Taken[] = [];
   private towns: TownLayout[] = [];
   private ground!: Heightfield;
@@ -139,7 +152,7 @@ class IslandBuilder {
     for (const p of edge) zoneRadius = Math.max(zoneRadius, Math.hypot(p.x, p.z));
     return {
       def: this.def, ground: this.ground, boxes: this.boxes, buildings: this.buildings, stairs: this.stairs,
-      towns: this.towns, roads: this.roads, edge, zoneRadius,
+      towns: this.towns, roads: this.roads, vehicles: this.vehicles, edge, zoneRadius,
     };
   }
 
@@ -376,6 +389,9 @@ class IslandBuilder {
     const { cover } = this.def;
     const streets = this.roads.filter((r) => r.street);
     const roads = this.roads.filter((r) => !r.street);
+    // Every few parked cars is a drivable one, spread through the list. Choosing by count,
+    // not by a random roll, leaves the random sequence (and so the rest of the island) as it was.
+    const every = Math.max(1, Math.floor(cover.cars / VEHICLE.perIsland));
     for (let i = 0; i < cover.cars; i++) {
       const along = streets.length > 0 && (roads.length === 0 || this.rng() < 0.75) ? streets : roads;
       const road = along[Math.floor(this.rng() * along.length)];
@@ -390,7 +406,9 @@ class IslandBuilder {
       const x = lerp(road.x0, road.x1, t) + nx * side;
       const z = lerp(road.z0, road.z1, t) + nz * side;
       const c = COVER.car;
-      this.addCover("car", x, z, c.length / 2, c.width / 2, c.height, angle, Math.floor(this.rng() * 6));
+      const variant = Math.floor(this.rng() * 6);
+      if (i % every === 0 && this.vehicles.length < VEHICLE.perIsland && this.addVehicle(x, z, angle, variant)) continue;
+      this.addCover("car", x, z, c.length / 2, c.width / 2, c.height, angle, variant);
     }
     for (let i = 0; i < cover.containers; i++) {
       const spot = this.openSpot(6);
@@ -416,6 +434,20 @@ class IslandBuilder {
       this.addCover("stone", spot.x, spot.z, between(this.rng, COVER.wallLength[0], COVER.wallLength[1]), 0.5,
         between(this.rng, COVER.wallHeight[0], COVER.wallHeight[1]), this.rng() * Math.PI, 0);
     }
+  }
+
+  /**
+   * A drivable car, if the spot is free, dry and gentle enough to drive away from.
+   * `angle` is the parked-car box's turn, whose long side runs along its local x axis.
+   */
+  private addVehicle(x: number, z: number, angle: number, variant: number): boolean {
+    const r = Math.hypot(VEHICLE.length, VEHICLE.width) / 2;
+    if (!this.isFree(x, z, r)) return false;
+    if (this.heightAt(x, z) < I.waterLevel + 0.3) return false;
+    if (this.steepness(x, z, VEHICLE.length / 2) > VEHICLE.maxClimb * VEHICLE.length * 0.5) return false;
+    this.vehicles.push({ x, z, yaw: angle + Math.PI / 2, variant: variant % VEHICLE.variants });
+    this.taken.push({ x, z, r });
+    return true;
   }
 
   /** A random spot on dry, gentle land that no building or cover uses yet. */

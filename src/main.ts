@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { BotBrain } from "./bots/bot";
 import { CHARACTERS, characterById, type CharacterDef, defaultLoadout, type Loadout, POWER_LIST } from "./characters";
 import { CAMERA, DEMO_MAX_SKIP, DEMO_MAX_SPEED, DROP, DROP_VIEW, LOBBY, MAX_FRAME_TIME, QUALITY, SIM_STEP, TOUCH } from "./config";
+import { VEHICLE, VEHICLE_VIEW } from "./config";
 import { Input } from "./input/input";
 import { prefersTouch, TouchControls } from "./input/touch";
 import { MAPS, type MapDef } from "./maps";
@@ -12,7 +13,7 @@ import { islandFor } from "./sim/island";
 import type { Physics } from "./sim/physics";
 import { createRng } from "./sim/rng";
 import { setUpInstall } from "./ui/install";
-import { Hud } from "./ui/hud";
+import { Hud, vehicleState } from "./ui/hud";
 import { Lobby } from "./ui/lobby";
 import { DebugOverlay } from "./view/debug-overlay";
 import { type BodyModel, loadBodyModel } from "./view/body-model";
@@ -27,12 +28,15 @@ import { weaponById } from "./weapons";
  * `&map=verge` picks the island, `&seed=5` repeats a match, `&skip=30` jumps ahead,
  * `&speed=4` plays faster, `&debug=1` shows performance numbers,
  * `&quality=low|medium|high` picks the graphics preset, `&touch=1` shows the phone controls,
- * `&gun=longwatch&power=heal` picks the demo fighter's loadout.
+ * `&gun=longwatch&power=heal` picks the demo fighter's loadout, `&drive=1` puts the demo
+ * fighter at the wheel of the nearest car once they land.
  */
 const params = new URLSearchParams(location.search);
 const demoId = params.get("demo");
 const demoMap = MAPS.find((m) => m.id === params.get("map")) ?? null;
 const seedParam = Number(params.get("seed"));
+/** Demo only: still waiting to put the fighter in a car (`&drive=1`). */
+let demoDrive = false;
 const speed = demoId ? Math.min(Math.max(Number(params.get("speed")) || 1, 1), DEMO_MAX_SPEED) : 1;
 /** Phones and tablets get on-screen controls and start on the Low preset. */
 const touchMode = prefersTouch(params);
@@ -145,6 +149,7 @@ async function startMatch(fighter: CharacterDef, map: MapDef, loadout: Loadout):
   cameraYaw = current.player.yaw;
   cameraPitch = CAMERA.startPitch;
   cameraMode = null;
+  demoDrive = demoId !== null && params.get("drive") === "1";
   accumulator = 0;
   buzzedKills = 0;
   // Demo only: `&skip=30` simulates the first 30 seconds instantly (for screenshots).
@@ -249,6 +254,7 @@ function readPlayerControls(current: Game, currentView: GameView): void {
   player.controls.power = player.controls.power || input.takePower() || (touch?.takePower() ?? false);
   // The rules clear this themselves when a step reads it, so a press is never lost.
   if (input.takeJump() || touch?.takeJump()) player.controls.jump = true;
+  if (input.takeInteract() || touch?.takeInteract()) player.controls.interact = true;
 
   // Aim at whatever is under the crosshair. The camera sits behind the player, so the ray
   // starts level with the player: otherwise a wall behind you becomes the aim point and you
@@ -311,12 +317,16 @@ function minPitch(fighter: Fighter): number {
   return fighter.inSky ? DROP_VIEW.minPitch : CAMERA.minPitch;
 }
 
-type CameraMode = "ship" | "dive" | "chute" | "ground";
+type CameraMode = "ship" | "dive" | "chute" | "ground" | "car";
 let cameraMode: CameraMode | null = null;
 /** When the camera changes mode it glides from where it was: 0 just changed, 1 arrived. */
 let cameraBlend = 1;
 const blendFromPosition = new THREE.Vector3();
 const blendFromQuaternion = new THREE.Quaternion();
+/** The camera's turn after the last frame, and how long since the player last turned it. */
+let placedYaw = 0;
+let lookIdle = 0;
+const carAt = new THREE.Vector3();
 
 /**
  * Aboard the dropship the camera rides above and behind it, looking down over the island.
@@ -332,11 +342,23 @@ function placeCamera(current: Game, currentView: GameView, at: THREE.Vector3, al
     cameraYaw += diff * CAMERA.demoFollow;
   }
   const ship = fighter.sky === "ship" ? currentView.shipPosition(alpha, shipAt) : null;
-  const mode: CameraMode = ship ? "ship" : fighter.alive && fighter.sky ? (fighter.sky === "dive" ? "dive" : "chute") : "ground";
+  const car = fighter.alive ? fighter.vehicle : null;
+  const mode: CameraMode = ship ? "ship" : car ? "car" : fighter.alive && fighter.sky ? (fighter.sky === "dive" ? "dive" : "chute") : "ground";
+  // Driving: a chase camera. Look around freely; let go and it swings back behind the car.
+  lookIdle = cameraYaw === placedYaw ? lookIdle + frameTime : 0;
+  if (car && lookIdle > VEHICLE_VIEW.lookHold) {
+    const carYaw = car.previousYaw + Math.atan2(Math.sin(car.yaw - car.previousYaw), Math.cos(car.yaw - car.previousYaw)) * alpha;
+    const diff = Math.atan2(Math.sin(carYaw - cameraYaw), Math.cos(carYaw - cameraYaw));
+    cameraYaw += diff * Math.min(1, VEHICLE_VIEW.follow * frameTime);
+  }
+  placedYaw = cameraYaw;
   if (cameraMode !== null && mode !== cameraMode) {
     blendFromPosition.copy(camera.position);
     blendFromQuaternion.copy(camera.quaternion);
     cameraBlend = 0;
+    // Getting in: look down over the car from a little above; getting out: level again.
+    if (mode === "car") cameraPitch = VEHICLE_VIEW.pitch;
+    else if (cameraMode === "car") cameraPitch = CAMERA.startPitch;
   }
   cameraMode = mode;
   cameraPitch = THREE.MathUtils.clamp(cameraPitch, minPitch(fighter), CAMERA.maxPitch);
@@ -349,7 +371,16 @@ function placeCamera(current: Game, currentView: GameView, at: THREE.Vector3, al
   } else {
     look.set(Math.sin(cameraYaw) * Math.cos(cameraPitch), Math.sin(cameraPitch), Math.cos(cameraYaw) * Math.cos(cameraPitch));
     back.copy(look).negate();
-    if (mode === "ground") {
+    if (car) {
+      carAt.lerpVectors(car.previousPosition, car.position, alpha);
+      pivot.copy(carAt).setY(carAt.y + VEHICLE_VIEW.pivotHeight);
+      // The wall check starts behind the car, so the car itself never pulls the camera in.
+      const start = rayStart.copy(pivot).addScaledVector(back, VEHICLE_VIEW.wallStart);
+      const reach = VEHICLE_VIEW.distance - VEHICLE_VIEW.wallStart;
+      const blocked = current.physics.raycast(start, back, reach + CAMERA.wallGap);
+      const distance = blocked === null ? VEHICLE_VIEW.distance : VEHICLE_VIEW.wallStart + Math.max(0, blocked - CAMERA.wallGap);
+      camera.position.copy(pivot).addScaledVector(back, distance);
+    } else if (mode === "ground") {
       const right = new THREE.Vector3(-Math.cos(cameraYaw), 0, Math.sin(cameraYaw));
       pivot.copy(at).add(new THREE.Vector3(0, CAMERA.pivotHeight, 0)).addScaledVector(right, CAMERA.shoulderOffset);
       // Pull the camera in when a wall or ceiling is between it and the player, so you never
@@ -372,7 +403,8 @@ function placeCamera(current: Game, currentView: GameView, at: THREE.Vector3, al
     camera.quaternion.slerpQuaternions(blendFromQuaternion, camera.quaternion, t);
   }
   // A wider lens in freefall makes the speed felt.
-  const fov = mode === "dive" ? DROP_VIEW.diveFov : CAMERA.fov;
+  const fast = car ? Math.min(1, Math.abs(car.speed) / VEHICLE.maxSpeed) : 0;
+  const fov = mode === "dive" ? DROP_VIEW.diveFov : THREE.MathUtils.lerp(CAMERA.fov, VEHICLE_VIEW.fastFov, fast);
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov += (fov - camera.fov) * Math.min(1, frameTime * DROP_VIEW.blendRate);
     camera.updateProjectionMatrix();
@@ -419,7 +451,14 @@ function frame(): void {
       if (touch) assistAim(current, frameTime);
       readPlayerControls(current, view);
     }
+    if (demoDrive && current.player.alive && !current.player.inSky) {
+      demoDrive = false;
+      const nearest = [...current.vehicles.list].sort((a, b) =>
+        a.position.distanceToSquared(current.player.position) - b.position.distanceToSquared(current.player.position))[0];
+      if (nearest) current.vehicles.board(current.player, nearest);
+    }
     if (touch) {
+      touch.setVehicle(vehicleState(current));
       touch.setPowerReady(1 - current.player.powerCooldown / current.player.power.cooldown);
       touch.setSky(current.player.alive ? current.player.sky : null);
     }

@@ -35,6 +35,7 @@ export class TouchControls {
   private firing = new Set<number>();
   private jumpPressed = false;
   private powerPressed = false;
+  private interactPressed = false;
   private stickPointer: number | null = null;
   private readonly stickCentre = { x: 0, y: 0 };
   private readonly lastLook = new Map<number, { x: number; y: number }>();
@@ -45,7 +46,10 @@ export class TouchControls {
   private readonly ring: SVGCircleElement;
   private readonly autoButton: HTMLButtonElement;
   private readonly jumpButton: HTMLButtonElement;
+  private readonly driveButton: HTMLButtonElement;
+  private readonly driveLabel: HTMLSpanElement;
   private skyShown: string | null = null;
+  private vehicleShown: "near" | "driving" | null = null;
   autoFire: boolean;
 
   constructor(root: HTMLElement) {
@@ -87,13 +91,21 @@ export class TouchControls {
     this.autoButton.setAttribute("aria-label", "Auto-fire");
     this.showAutoFire();
 
-    root.replaceChildren(stickZone, lookZone, fireLeft, jump, this.power, fire, this.autoButton);
+    // Get in and out of cars: it only shows beside a free car, or while you drive.
+    this.driveButton = button("drive", "Drive", ICONS.drive);
+    this.driveLabel = document.createElement("span");
+    this.driveLabel.textContent = "Drive";
+    this.driveButton.append(this.driveLabel);
+    this.driveButton.hidden = true;
+
+    root.replaceChildren(stickZone, lookZone, fireLeft, jump, this.power, fire, this.autoButton, this.driveButton);
 
     this.trackStick(stickZone);
     this.trackLook(lookZone);
     for (const b of [fire, fireLeft]) this.trackFire(b);
     this.tap(jump, () => (this.jumpPressed = true));
     this.tap(this.power, () => (this.powerPressed = true));
+    this.tap(this.driveButton, () => (this.interactPressed = true));
     this.tap(this.autoButton, () => {
       this.autoFire = !this.autoFire;
       writeFlag(AUTO_FIRE_KEY, this.autoFire);
@@ -124,6 +136,19 @@ export class TouchControls {
     this.jumpButton.classList.toggle("chute", diving);
   }
 
+  /** Shows Drive beside a free car and Exit while driving; hides the button otherwise. */
+  setVehicle(state: "near" | "driving" | null): void {
+    if (state === this.vehicleShown) return;
+    this.vehicleShown = state;
+    this.driveButton.hidden = state === null;
+    const driving = state === "driving";
+    const label = driving ? "Exit" : "Drive";
+    this.driveButton.querySelector("svg")?.replaceWith(icon(driving ? ICONS.exit : ICONS.drive));
+    this.driveButton.setAttribute("aria-label", driving ? "Get out of the car" : "Drive the car");
+    this.driveLabel.textContent = label;
+    this.driveButton.classList.toggle("driving", driving);
+  }
+
   /** 0 just used, 1 ready. */
   setPowerReady(share: number): void {
     this.ring.style.strokeDasharray = `${Math.max(0, Math.min(1, share)) * 100} 100`;
@@ -151,6 +176,12 @@ export class TouchControls {
   takePower(): boolean {
     const pressed = this.powerPressed;
     this.powerPressed = false;
+    return pressed;
+  }
+
+  takeInteract(): boolean {
+    const pressed = this.interactPressed;
+    this.interactPressed = false;
     return pressed;
   }
 

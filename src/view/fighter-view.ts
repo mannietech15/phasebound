@@ -126,6 +126,9 @@ export class FighterView {
     const f = this.fighter;
     // Aboard the dropship, fighters are inside the hull.
     this.group.visible = f.sky !== "ship";
+    // At the wheel, the driver sits under the car's smoked-glass canopy: their body isn't drawn
+    // (a tall model would poke through the roof), but their health bar still shows above it.
+    this.inner.visible = f.vehicle === null || !f.alive;
     this.group.position.lerpVectors(f.previousPosition, f.position, alpha);
     this.group.rotation.y = lerpAngle(f.previousYaw, f.yaw, alpha);
     this.hitFlash = Math.max(0, this.hitFlash - frameTime);
@@ -145,7 +148,7 @@ export class FighterView {
       const flat = Math.hypot(aim.x - f.position.x, aim.z - f.position.z);
       const aimPitch = flat > 0.5 ? Math.atan2(aim.y - (f.position.y + RIFLE_HOLD.pivot[1]), flat) : 0;
       if (f.alive) {
-        const sky = f.sky === "dive" || f.sky === "chute" ? f.sky : null;
+        const sky = f.vehicle ? "drive" : f.sky === "dive" || f.sky === "chute" ? f.sky : null;
         this.body.pose({
           moved, frameTime, maxSpeed: f.runSpeed, airborne: !f.grounded, verticalSpeed: f.verticalSpeed, aimPitch, sky,
         });

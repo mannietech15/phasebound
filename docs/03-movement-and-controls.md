@@ -94,6 +94,28 @@ Nyra 0.95), so the character identity stays.
   damage number. Hits on you show a direction indicator.
 - **Headshots** deal 1.75× damage, using the stance hitboxes from P0.
 
+## Cars
+
+About a dozen of each island's parked cars can be driven (the rest stay as cover). Rules in
+`src/sim/vehicle.ts`, numbers in `VEHICLE` (`src/config.ts`), the model in
+`src/view/vehicle-model.ts`.
+
+- **Get in / out:** `E`, or the round Drive button on a phone, within `enterReach` (2.2 m) of a
+  free car while standing on the ground. "[E] Drive" shows under the crosshair when you can.
+  You get out beside the driver's door, or the first clear side.
+- **Driving is arcade-style:** push the way you want to go, relative to the camera. The car
+  steers toward it (less sharply at speed); point well behind it and it brakes, then reverses.
+  A chase camera swings back behind the car when you stop looking around.
+- **At the wheel** you can't shoot, use your power or jump. You sit low: the doors cover your
+  body, but your head shows above them and can be shot. The zone still hurts you.
+- **Solid:** cars stop at walls, buildings and other cars (the physics engine slides them
+  along), won't climb anything steeper than `maxClimb` or drive into the sea, and fighters
+  can't walk through them. Bullets and sight lines stop at them, like any cover.
+- **Running someone over:** above `hitSpeed` (6 m/s) a car throws a fighter clear and deals
+  `hitDamagePerSpeed` × its speed, credited to the driver. Slower, it just stops at them.
+- **Bots** don't drive yet. Drivable cars move, so they aren't baked into the bots'
+  navigation mesh: a bot that walks into one slides along it like any wall.
+
 ## Bots must play by the same rules
 
 Bots use the same `Controls` as the player. They can't do anything you can't. They get
