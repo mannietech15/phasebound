@@ -56,7 +56,7 @@ export const POWERS: Readonly<Record<PowerKind, Power>> = {
     kind: "wall",
     name: "Stone Ward",
     description: "Raise a 6 m wall where you aim. It stops every bullet for 6 seconds.",
-    cooldown: 9,
+    cooldown: 7,
   },
   nova: {
     kind: "nova",
@@ -67,8 +67,8 @@ export const POWERS: Readonly<Record<PowerKind, Power>> = {
   heal: {
     kind: "heal",
     name: "Tidemend",
-    description: "Call the tide back into you: heal 25 health over 3 seconds. Taking damage breaks it.",
-    cooldown: 24,
+    description: "Call the tide back into you: heal 16 health over 3 seconds. Taking damage breaks it.",
+    cooldown: 30,
   },
 };
 
